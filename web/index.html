@@ -1,0 +1,1500 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一次 DeepSeek 请求的全链路 · 可交互图解</title>
+<style>
+:root{
+  --bg:#0a0e13; --panel:#111823; --panel2:#0e141d; --line:#22303f; --line2:#2d4055;
+  --txt:#e7eef6; --dim:#8a99ab; --dim2:#5f7183;
+  --blue:#4d9bff; --teal:#17c9a8; --amber:#ffb454; --pink:#ff7ab6; --violet:#a78bfa;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(1200px 700px at 15% -10%,#132033 0%,var(--bg) 55%);color:var(--txt);font-family:var(--sans);font-size:14px;line-height:1.65;overflow:hidden}
+button{font-family:inherit;color:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:14px;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(10,14,19,.72);backdrop-filter:blur(8px)}
+.brand{display:flex;flex-direction:column;gap:2px;min-width:0}
+.brand b{font-size:15px;letter-spacing:.2px}
+.brand span{font-size:12px;color:var(--dim)}
+.spacer{flex:1}
+.btn{background:var(--panel);border:1px solid var(--line2);border-radius:9px;padding:7px 12px;font-size:13px;color:var(--txt);transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--blue);color:#fff}
+.btn.primary{background:linear-gradient(180deg,#1e6fd9,#1657a8);border-color:#2a7de0}
+.btn.primary:hover{filter:brightness(1.12)}
+.btn.ghost{background:transparent}
+main{display:grid;grid-template-columns:290px minmax(420px,1fr) 400px;height:calc(100vh - 61px - 62px)}
+#rail{overflow-y:auto;border-right:1px solid var(--line);padding:14px 12px 24px;background:rgba(14,20,29,.55)}
+#rail .hint{font-size:11px;color:var(--dim2);padding:0 8px 10px;letter-spacing:.06em}
+.station{position:relative;display:grid;grid-template-columns:26px 1fr;gap:10px;padding:9px 8px;border-radius:10px;border:1px solid transparent;cursor:pointer;transition:.18s}
+.station:hover{background:#141d29;border-color:var(--line)}
+.station.active{background:linear-gradient(90deg,rgba(77,155,255,.16),rgba(77,155,255,.03));border-color:#2c5a92}
+.station .num{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-family:var(--mono);font-size:11px;color:var(--dim);background:#16202c;border:1px solid var(--line);margin-top:2px}
+.station.active .num{color:#fff;background:#1e6fd9;border-color:#3b86e8}
+.station.done .num{color:var(--teal);border-color:#1d5a4e;background:#0f2a25}
+.station .t{font-size:13px;font-weight:600;line-height:1.35}
+.station .s{font-size:11px;color:var(--dim);line-height:1.4;margin-top:1px}
+.station .rail-line{position:absolute;left:21px;top:38px;bottom:-9px;width:1px;background:linear-gradient(180deg,var(--line2),transparent)}
+#stage{overflow-y:auto;padding:20px 26px 40px}
+.stage-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.step-of{font-family:var(--mono);font-size:12px;color:var(--dim)}
+h1{font-size:21px;margin:2px 0 0;line-height:1.3;font-weight:650}
+h1 small{display:block;font-size:12.5px;font-weight:400;color:var(--dim);margin-top:3px}
+.badges{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 6px}
+.badge{font-size:11.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line2);color:var(--dim);background:#101720}
+.badge.b-blue{color:#a9d1ff;border-color:#2b5d96;background:rgba(77,155,255,.1)}
+.badge.b-teal{color:#8fe8d5;border-color:#1d6455;background:rgba(23,201,168,.09)}
+.cards{display:grid;gap:12px;margin-top:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card.hl{border-color:#2c5a92;background:linear-gradient(180deg,#131e2c,#111823)}
+.card h3{margin:0 0 9px;font-size:11.5px;letter-spacing:.1em;color:var(--dim);display:flex;align-items:center;gap:8px;font-weight:600}
+.card h3 .dot{width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block}
+.card p{margin:0 0 8px}
+.card p:last-child{margin-bottom:0}
+ul.pts{margin:0;padding-left:18px}
+ul.pts li{margin:5px 0}
+ul.pts li b{color:#fff;font-weight:600}
+pre{font-family:var(--mono);font-size:12px;line-height:1.62;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:11px 13px;margin:0;color:#cfe0f2;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.cap{color:var(--dim);font-size:12px;margin:0 0 7px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:1320px){.two{grid-template-columns:1fr}}
+.metric{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+.metric div{font-size:11.5px;color:var(--dim)}
+.metric div b{display:block;font-family:var(--mono);font-size:15px;color:var(--teal);font-weight:600}
+#art{border-left:1px solid var(--line);padding:20px 22px 40px;overflow-y:auto;overflow-x:hidden;background:rgba(13,19,27,.6)}
+#art h3{margin:0 0 4px;font-size:11.5px;letter-spacing:.1em;color:var(--dim);font-weight:600}
+#art .sub{font-size:12px;color:var(--dim2);margin-bottom:14px}
+.viz{min-height:250px;display:flex;flex-direction:column;gap:10px;justify-content:center;max-width:100%;min-width:0}
+.chiprow{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-family:var(--mono);font-size:11.5px;padding:4px 8px;border-radius:7px;border:1px solid var(--line2);background:#0f1620;color:#cfe0f2;opacity:0;transform:translateY(6px);animation:pop .35s forwards}
+.chip.tok{border-color:#2f4a6b;background:rgba(77,155,255,.1);color:#bfdcff}
+.chip.ev{border-color:#4b3a86;background:rgba(167,139,250,.1);color:#d8ccff}
+@keyframes pop{to{opacity:1;transform:none}}
+.bar{height:26px;border-radius:7px;border:1px solid var(--line);background:#0d141d;overflow:hidden;position:relative}
+.bar i{display:block;height:100%;width:0;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.bar span{position:absolute;left:9px;top:3px;font-family:var(--mono);font-size:11px;color:#dceaf8}
+.bar.hit i{background:linear-gradient(90deg,#12867a,#17c9a8)}
+.bar.miss i{background:linear-gradient(90deg,#a86a1c,#ffb454)}
+.grid61{display:grid;grid-template-columns:repeat(12,1fr);gap:4px}
+.grid61 i{height:13px;border-radius:3px;background:#17222f;border:1px solid #1c2a3a;animation:fill .5s forwards;opacity:.2}
+@keyframes fill{to{opacity:1;background:rgba(77,155,255,.55);border-color:#3b86e8}}
+.lane{position:relative;height:112px;border:1px dashed var(--line2);border-radius:10px;background:#0c1219;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:start;padding:12px 6px 0;gap:4px}
+.lane::after{content:"";position:absolute;left:7%;right:7%;top:82px;border-top:1px dashed #24374a}
+.lane .node{text-align:center;font-size:10.5px;color:var(--dim);z-index:1;line-height:1.4;padding:0 2px;overflow-wrap:anywhere}
+.lane .node b{display:block;font-size:12px;color:var(--txt)}
+.lane .packet{position:absolute;top:74px;left:8%;width:34px;height:16px;border-radius:5px;background:linear-gradient(90deg,#17c9a8,#4d9bff);box-shadow:0 0 16px rgba(77,155,255,.55);animation:travel 3.4s cubic-bezier(.5,0,.5,1) infinite}
+@keyframes travel{0%{left:8%;opacity:.4}12%{opacity:1}45%{left:44%}55%{left:44%}92%{opacity:1}100%{left:76%;opacity:.4}}
+.gauge{margin:6px 0}
+.gauge .lab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-bottom:4px}
+.gauge .track{height:8px;border-radius:5px;background:#0d141d;border:1px solid var(--line);overflow:hidden}
+.gauge .track i{display:block;height:100%;background:linear-gradient(90deg,#2a7de0,#4d9bff)}
+.cards-mini{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.cards-mini .m{font-family:var(--mono);font-size:10.5px;text-align:center;padding:10px 2px;border-radius:7px;border:1px solid var(--line);color:var(--dim);background:#0f1620;line-height:1.4}
+.cards-mini .m.on{border-color:var(--teal);color:#9ff0de;background:rgba(23,201,168,.1);box-shadow:0 0 18px rgba(23,201,168,.18)}
+.loop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.loop .s{font-size:11.5px;padding:9px;border-radius:7px;border:1px solid var(--line);background:#0f1620;text-align:center;color:var(--dim)}
+.loop .s.on{border-color:var(--blue);color:#cfe6ff;background:rgba(77,155,255,.12)}
+.typer{font-family:var(--mono);font-size:12.5px;color:#d8e8ff;min-height:44px;border-left:2px solid var(--blue);padding-left:10px;line-height:1.7;overflow-wrap:anywhere;word-break:break-word;max-width:100%}
+.stream{border:1px solid var(--line);border-radius:8px;background:#0c1219;padding:8px 10px;font-family:var(--mono);font-size:11px;color:var(--dim);max-height:126px;overflow:auto;line-height:1.7}
+.note{font-size:11.5px;color:var(--dim2);border-top:1px dashed var(--line);padding-top:8px;line-height:1.6;overflow-wrap:anywhere;word-break:break-word}
+.flowstrip{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin:12px 0 2px}
+.fs-box{border:1px solid var(--line2);border-radius:9px;padding:7px 10px;font-size:12px;color:#b9c8d8;background:#0c1219}
+.fs-box span{display:block;font-size:9.5px;letter-spacing:.16em;color:var(--dim2);margin-bottom:2px}
+.fs-box.out{border-color:#1d6455;background:rgba(23,201,168,.07)}
+.fs-op{align-self:center;font-family:var(--mono);font-size:11px;color:#ffd39b;background:rgba(255,180,84,.09);border:1px dashed #6d4a1c;border-radius:999px;padding:6px 12px;text-align:center}
+.fs-op::before{content:"→ "}
+.fs-op::after{content:" →"}
+@media (max-width:900px){.flowstrip{grid-template-columns:1fr}.fs-op{border-radius:9px}}
+footer{position:fixed;left:0;right:0;bottom:0;height:62px;display:flex;align-items:center;gap:14px;padding:0 22px;border-top:1px solid var(--line);background:rgba(10,14,19,.9);backdrop-filter:blur(8px)}
+.dots{display:flex;gap:5px}
+.dots i{width:22px;height:4px;border-radius:2px;background:#233140;cursor:pointer;transition:.2s}
+.dots i.on{background:var(--blue)}
+.dots i.over{background:#2f5b84}
+#auto{position:relative;width:110px;height:4px;border-radius:2px;background:#233140;overflow:hidden}
+#auto i{position:absolute;inset:0;width:0;background:var(--teal)}
+.foot-hint{font-size:11.5px;color:var(--dim2)}
+#panel{position:fixed;inset:0;background:rgba(5,8,12,.66);display:none;z-index:50}
+#panel.open{display:block}
+#panel .box{position:absolute;right:0;top:0;bottom:0;width:min(560px,92vw);background:#0d131b;border-left:1px solid var(--line2);display:flex;flex-direction:column}
+#panel header{background:transparent;border-bottom:1px solid var(--line)}
+#panel input{width:100%;background:#0a1017;border:1px solid var(--line2);border-radius:9px;padding:9px 12px;color:var(--txt);font-size:13px;outline:none;font-family:var(--sans)}
+#panel input:focus{border-color:var(--blue)}
+#glist{overflow-y:auto;padding:6px 16px 24px}
+.gitem{padding:10px 0;border-bottom:1px solid var(--line)}
+.gitem b{font-size:14px}
+.gitem .full{font-size:12px;color:var(--teal);margin-left:6px}
+.gitem p{margin:3px 0 0;font-size:12.5px;color:var(--dim);line-height:1.6}
+abbr{text-decoration:none;border-bottom:1px dotted var(--blue);color:#bcd8ff;cursor:help}
+abbr:hover{color:#fff;background:rgba(77,155,255,.12)}
+#tip{position:fixed;z-index:60;max-width:340px;background:#0b1119;border:1px solid #2c5a92;border-radius:9px;padding:8px 11px;font-size:12px;box-shadow:0 14px 34px rgba(0,0,0,.55);display:none;pointer-events:none;line-height:1.55}
+#tip b{color:#fff}
+#tip .f{color:var(--teal);display:block;margin:2px 0}
+#tip span{color:var(--dim)}
+@media (max-width:1100px){
+  body{overflow:auto}
+  main{grid-template-columns:200px minmax(0,1fr);height:auto;padding-bottom:70px}
+  #rail{order:1;padding:10px 8px 20px;position:sticky;top:0;align-self:start;max-height:calc(100vh - 130px)}
+  #rail .station{padding:7px 6px}
+  #stage{order:2;padding:18px 18px 30px;overflow:visible}
+  #art{order:3;grid-column:1 / -1;border-left:0;border-top:1px solid var(--line);padding-bottom:30px}
+}
+@media (max-width:780px){
+  main{grid-template-columns:1fr;height:auto}
+  body{overflow:auto}
+  #rail{order:2;border-right:0;border-top:1px solid var(--line);max-height:200px}
+  #stage{order:1}
+  #art{order:3}
+  footer{position:sticky}
+}
+.exbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.exbtn{background:rgba(77,155,255,.1);border:1px solid #2b5d96;color:#bcd8ff;border-radius:9px;padding:8px 12px;font-size:12.5px;text-align:left;transition:.15s;line-height:1.5}
+.exbtn:hover{background:rgba(77,155,255,.2);color:#fff;border-color:#4d9bff}
+
+#ex{position:fixed;inset:0;background:rgba(4,7,11,.84);display:none;z-index:70;backdrop-filter:blur(4px)}
+#ex.open{display:flex;align-items:center;justify-content:center;padding:26px}
+.ex-box{width:min(1140px,97vw);height:auto;max-height:min(800px,93vh);background:#0d131b;border:1px solid var(--line2);border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.65)}
+.ex-box header{display:flex;align-items:baseline;gap:10px;padding:13px 18px;border-bottom:1px solid var(--line);background:#0a1017}
+.ex-box header b{font-size:15px}
+.ex-box header span{font-size:12px;color:var(--dim)}
+.ex-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);overflow:hidden;min-height:420px}
+.ex-text{padding:20px 22px;overflow-y:auto;border-right:1px solid var(--line)}
+.ex-viz{padding:18px 20px;overflow-y:auto;background:rgba(12,17,24,.55)}
+.ex-foot{position:static;left:auto;right:auto;bottom:auto;height:auto;display:flex;align-items:center;gap:12px;padding:11px 18px;border-top:1px solid var(--line);background:#0a1017;backdrop-filter:none}
+.ex-dots{display:flex;gap:5px;margin:0 auto}
+.ex-dots i{width:18px;height:4px;border-radius:2px;background:#233140;cursor:pointer}
+.ex-dots i.on{background:var(--blue)}
+.ex-dots i.over{background:#2f5b84}
+h2.ex-t{font-size:17.5px;margin:0 0 10px;line-height:1.4}
+.ex-text p{color:#c3d1e0;font-size:13.5px;margin:0 0 10px}
+.ex-text ul{padding-left:18px;color:#b9c8d8;font-size:13px;margin:0 0 10px}
+.ex-text li{margin:7px 0;line-height:1.6}
+.ex-text li b{color:#fff}
+.ex-text code{font-family:var(--mono);background:#101a24;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px;color:#cfe0f2}
+.ex-tabs{display:flex;gap:6px;margin-left:10px}
+.ex-tabs button{background:#0e1620;border:1px solid var(--line2);color:var(--dim);border-radius:999px;padding:3px 11px;font-size:11.5px;transition:.15s}
+.ex-tabs button.on{background:rgba(77,155,255,.16);border-color:#3b86e8;color:#cfe6ff}
+.ex-tabs button:hover{color:#fff}
+.ex-kv{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ex-kv span{font-family:var(--mono);font-size:11px;padding:3px 8px;border-radius:6px;border:1px solid var(--line2);color:var(--dim);background:#0b1119}
+.vz-card{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;background:#0b1119;font-size:12px;color:#b9c8d8;line-height:1.55}
+.vz-card b{display:block;color:#fff;font-size:12.5px;margin-bottom:3px}
+.vz-card.hi{border-color:#2c5a92;background:linear-gradient(180deg,#121d2b,#0b1119)}
+.vz-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.vz-row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.vz-row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mono{font-family:var(--mono)}
+.teal{color:var(--teal)}
+.amber{color:var(--amber)}
+.dim{color:var(--dim2)}
+.vz-bar{display:flex;align-items:center;gap:8px;margin:7px 0;font-family:var(--mono);font-size:11.5px;color:#c3d1e0}
+.vz-bar .tk{width:62px;text-align:right;color:var(--dim)}
+.vz-bar .tr{flex:1;height:10px;background:#0d141d;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.vz-bar .tr i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a7de0,#4d9bff);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.vz-bar .tr i.warm{background:linear-gradient(90deg,#a86a1c,#ffb454)}
+.vz-bar .tr i.good{background:linear-gradient(90deg,#12867a,#17c9a8)}
+.vz-bar .vl{width:56px;color:var(--dim)}
+.vz-grid{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px}
+.vz-grid.tight{grid-template-columns:repeat(32,minmax(0,1fr));gap:2px}
+.vz-grid i{aspect-ratio:1;border-radius:2px;background:#141e29;border:1px solid #1b2836;transition:.4s}
+.vz-grid i.hot{background:rgba(255,180,84,.8);border-color:#ffb454;box-shadow:0 0 9px rgba(255,180,84,.55)}
+.vz-grid i.sel{background:rgba(23,201,168,.6);border-color:#17c9a8}
+.vz-gpu{border:1px solid var(--line2);border-radius:10px;padding:9px 10px;background:#0b1119}
+.vz-gpu b{display:block;font-size:11.5px;color:#fff;margin-bottom:5px}
+.vz-chip{display:inline-block;font-family:var(--mono);font-size:10px;padding:2px 5px;border-radius:4px;border:1px solid var(--line2);color:var(--dim);margin:2px 1px}
+.vz-chip.on{border-color:var(--teal);color:#9ff0de;background:rgba(23,201,168,.12)}
+.vz-note{font-size:11.5px;color:var(--dim2);margin-top:10px;line-height:1.6}
+.vz-flow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-family:var(--mono);font-size:11.5px}
+.vz-flow .b{border:1px solid var(--line2);border-radius:7px;padding:7px 9px;background:#0f1620;color:#cfe0f2;text-align:center;line-height:1.4}
+.vz-flow .b b{display:block;color:#fff;font-size:11px}
+.vz-flow .ar{color:var(--dim2)}
+.vz-legend{display:flex;gap:12px;font-size:11px;color:var(--dim2);margin-top:8px;flex-wrap:wrap}
+.vz-tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+.vz-tbl th,.vz-tbl td{border:1px solid var(--line);padding:6px 4px;text-align:center;color:#c3d1e0}
+.vz-tbl th{color:var(--dim);font-weight:400;background:#0e151e}
+.vz-tbl td.hi{background:rgba(77,155,255,.18);color:#fff}
+.vz-tbl td.zero{color:#3a4a5c}
+@media (max-width:900px){
+  .ex-main{grid-template-columns:1fr;overflow-y:auto}
+  .ex-text{border-right:0;border-bottom:1px solid var(--line)}
+  .vz-row,.vz-row2,.vz-row4{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <b>一次 DeepSeek 请求的全链路</b>
+    <span>从你按下回车，到 GPU 吐出第一个 token，再到工具调用闭环 · 可交互图解</span>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn" id="btnGlossary">术语表 · 缩写批注</button>
+  <button class="btn ghost" id="btnPrev">上一步</button>
+  <button class="btn primary" id="btnPlay">▶ 自动播放</button>
+  <button class="btn ghost" id="btnNext">下一步</button>
+</header>
+
+<main>
+  <nav id="rail"></nav>
+  <section id="stage"></section>
+  <aside id="art"></aside>
+</main>
+
+<footer>
+  <button class="btn ghost" id="btnReset">↺ 回到输入</button>
+  <div class="dots" id="dots"></div>
+  <div id="auto"><i></i></div>
+  <div class="foot-hint">← → 切换 · 空格 播放/暂停 · 悬停蓝色虚线词看缩写批注</div>
+</footer>
+
+<div id="panel">
+  <div class="box">
+    <header>
+      <div class="brand"><b>术语表 · 缩写批注</b><span id="gcount"></span></div>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="btnClose">关闭</button>
+    </header>
+    <div style="padding:12px 16px"><input id="gsearch" placeholder="搜索：MoE / TTFT / 预填充 / 专家 / 投机…" autocomplete="off"></div>
+    <div id="glist"></div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+var G = [
+  ['API','Application Programming Interface','应用程序接口','软件之间约定好的调用方式，这里指模型服务的 HTTP 接口。'],
+  ['SSE','Server-Sent Events','服务器推送事件','HTTP 上的单向流式推送，模型边生成边把 token 推给你。'],
+  ['JSON','JavaScript Object Notation','JS 对象表示法','一种文本格式的数据结构，请求体就是一段 JSON。'],
+  ['Harness','Agent Harness','智能体运行时 / 外壳','把模型、工具、上下文、权限粘起来的那层程序。'],
+  ['Agent','AI Agent','智能体','能自己决定下一步、并调用工具的程序形态。'],
+  ['MCP','Model Context Protocol','模型上下文协议','给 Agent 挂外部工具与数据源的开放协议。'],
+  ['Token','Token','词元','模型的最小处理单位。一个汉字约 1 个，英文一个词可能拆成多段。'],
+  ['Tokenizer','Tokenizer','分词器','把文本切成 token 的组件，背后是一张词表和 BPE 之类算法。'],
+  ['BPE','Byte Pair Encoding','字节对编码','常用的子词切分算法：从字节开始，反复合并高频相邻对。'],
+  ['Prefill','Prefill','预填充','把整段 prompt 一次性算完的阶段，产出 KV 缓存，决定首字延迟。'],
+  ['Decode','Decode','解码','一个 token 一个 token 往外吐的阶段，决定吐字速度。'],
+  ['KV','Key / Value','键 / 值','注意力里每个 token 要留存的 K、V 向量，缓存它们才不会重复计算。'],
+  ['KV cache','Key / Value Cache','KV 缓存','把历史 token 的 K/V 存下来复用，是长上下文显存的主要开销。'],
+  ['MLA','Multi-head Latent Attention','多头潜在注意力','DeepSeek 的注意力结构：把 KV 压成低维潜在向量，计算时再"吸收"还原。'],
+  ['MHA','Multi-Head Attention','多头注意力','最经典的注意力：每个头各自一套 K/V，缓存最费显存。'],
+  ['GQA','Grouped-Query Attention','分组查询注意力','若干查询头共享一组 K/V，用质量换显存。'],
+  ['RoPE','Rotary Position Embedding','旋转位置编码','用旋转把"位置"编进 Q/K 的编码方式。'],
+  ['MoE','Mixture of Experts','混合专家','把前馈层拆成很多专家，每个 token 只激活其中几个：参数多、算得少。'],
+  ['EP','Expert Parallelism','专家并行','把不同专家放到不同 GPU，一次前向需要跨卡交换 token。'],
+  ['DP','Data Parallelism','数据并行','每张卡都有完整模型，各自处理不同请求。'],
+  ['TP','Tensor Parallelism','张量并行','把一层矩阵按行/列切到多卡，通信频繁。'],
+  ['EPLB','Expert Parallelism Load Balancer','专家并行负载均衡','给热门专家加冗余副本并周期性重排，避免某张卡成为短板。'],
+  ['LB','Load Balancer','负载均衡器','决定一个请求该送到哪台机器、哪张卡。'],
+  ['VE','Vision Encoder','视觉编码器','把图片变成 embedding 的模型部分，图片请求走它。'],
+  ['EPD','Encoder / Prefill / Decode','编码-预填充-解码三段部署','把三个阶段拆到不同机器池，各自扩缩容。'],
+  ['TTFT','Time To First Token','首 token 延迟','从发请求到看见第一个字的时间，由 prefill 主导。'],
+  ['TBT','Time Between Tokens','token 间隔','相邻两个 token 的时间差，由 decode 主导。'],
+  ['TPOT','Time Per Output Token','单 token 输出耗时','平均每吐一个 token 要多久。'],
+  ['Logits','Logits','未归一化得分','模型最后输出的词表长度向量，还没做 softmax。'],
+  ['TopK','Top-K','取前 K 个','只保留分数最高的 K 个候选；采样和稀疏注意力都用它。'],
+  ['Sampling','Sampling','采样','按概率从词表里挑下一个 token，temperature / top_p 作用在这里。'],
+  ['Speculative decoding','Speculative Decoding','投机解码','先让小草稿模型猜几个 token，再让大模型一次验证，省时间。'],
+  ['DSpark','DSpark','DeepSeek 的投机解码方案','用置信度头预测每个草稿 token 的接受率，动态决定验证几个。'],
+  ['FP8','8-bit Floating Point','8 位浮点','低精度格式，存权重时显存与带宽都减半。'],
+  ['BF16','Brain Floating Point 16','16 位脑浮点','训练与推理常用的半精度格式。'],
+  ['HBM','High Bandwidth Memory','高带宽显存','GPU 上的显存，decode 阶段的瓶颈就在这里。'],
+  ['RDMA','Remote Direct Memory Access','远程直接内存访问','绕过 CPU 直接读写另一台机器的内存。'],
+  ['NVLink','NVLink','英伟达高速互联','GPU 之间的高速链路，超级节点内互通常走它。'],
+  ['3FS','Fire-Flyer File System','萤火文件系统','DeepSeek 开源的高性能分布式文件系统，这里用来存 KV 缓存。'],
+  ['MTP','Multi-Token Prediction','多 token 预测','训练时让模型一次预测多个未来 token，也可用于投机解码。'],
+  ['DSA','DeepSeek Sparse Attention','DeepSeek 稀疏注意力','只让每个 token 关注部分历史 token，降低长上下文成本。'],
+  ['Paged KV','Paged KV Cache','分页 KV 缓存','像操作系统分页那样，把 KV 切成固定大小的块来管理。'],
+  ['SWA','Sliding Window Attention','滑动窗口注意力','只保留最近 N 个 token 的注意力，窗口外信息被压缩掉。'],
+  ['Engram','Engram','条件记忆 / 查表层','DeepSeek 的可扩展查表记忆结构，权重可以放主机内存。'],
+  ['SFT','Supervised Fine-Tuning','监督微调','用人工标注的问答对做训练。'],
+  ['RL','Reinforcement Learning','强化学习','用奖励信号训练模型，R1 系列的核心。'],
+  ['TTL','Time To Live','存活时间','缓存多久过期，这里 agent 流量 3 天、chatbot 7 天。'],
+  ['QKV','Query / Key / Value','查询 / 键 / 值','注意力的三个向量：查什么、被匹配的标签、被取走的内容。'],
+  ['Query','Query','查询','当前 token 发出的"我要找什么"向量：q = W_q · x。'],
+  ['Key','Key','键','每个 token 贴的"我讲什么"标签，用来被 Query 匹配（k = W_k · x）。'],
+  ['Value','Value','值','匹配上之后真正被加权取走的内容（v = W_v · x）。'],
+  ['Attention','Attention','注意力','用 Q 与 K 的相似度给 V 加权求和 —— 本质是按相关度做加权平均。'],
+  ['Softmax','Softmax','归一化指数','把一组分数变成非负、且加起来等于 1 的权重。'],
+  ['Head','Attention Head','注意力头','一套独立的 Q/K/V 投影；128 个头并行关注不同的模式。'],
+  ['MLP','Multi-Layer Perceptron','多层感知机','两层全连接 + 激活的函数，MoE 里的"专家"就是一个小 MLP。'],
+  ['FFN','Feed-Forward Network','前馈网络','Transformer 每层里、注意力之后的那块 MLP。'],
+  ['Expert','Expert','专家','MoE 里的一个小 FFN（3 个权重矩阵），每个 token 只走其中几个。'],
+  ['Experts','Experts','专家们','结构完全同构的小网络，只有权重不同，不是不同的算法。'],
+  ['Router','Router / Gate','路由器','一个小线性层，给每个专家打分，决定把 token 发给谁。'],
+  ['Shared expert','Shared Expert','共享专家','每个 token 都必走的那个专家，负责通用知识（V3 有 1 个）。'],
+  ['All-to-all','All-to-All','全对全通信','专家并行时把 token 发到各卡、算完再收回的通信模式。'],
+  ['Activation','Activation','激活值 / 激活参数','网络里流动的中间结果；也指"每个 token 实际参与计算的参数量"。']
+];
+var GMAP = {};
+G.forEach(function(g){ GMAP[g[0]] = g; GMAP[g[0].toLowerCase()] = g; });
+
+var OPS = [
+  '包成一条带角色的消息',
+  '拼历史 + 工具 schema + 流式开关',
+  '协议归一 → 模板渲染 → 分词',
+  '哈希链前缀比对（只读元数据）',
+  '按上下文长度分档 + 派时间预算',
+  '逐层前向，算出每层 KV',
+  '分页写盘 + 跨机搬运',
+  '并发数 × 总 KV 长度 二维选卡',
+  '循环：调度 → 前向 → 采样 → 后处理',
+  '增量解析 → 事件 → 工具执行后回灌',
+  '四个物理约束，拆成这一堆服务'
+];
+</script>
+<script>
+var S = [
+  {
+    en:'你的输入', cn:'The Input', layer:'客户端',
+    service:'浏览器 / Harness 输入框',
+    serviceCn:'按下回车的那一瞬间，其实只发生一件事：把键盘事件变成一条带角色的消息对象。',
+    input:{label:'键盘事件 + 文本', lines:['textarea.value =','  "帮我查一下 DeepSeek 的 MLA 是什么，顺便对比 MHA"']},
+    output:{label:'一条结构化消息', lines:['{','  "role": "user",','  "content": "帮我查一下 DeepSeek 的 MLA 是什么，顺便对比 MHA"','}']},
+    role:['把"人话"包成带角色的消息（user / assistant / tool）','压进这次会话的历史数组','触发一次"该问模型了"的回合'],
+    why:['模型不认识界面，只认识 token 序列；所有 UI 交互最终都要塌缩成文本。','标上 role 是为了让模型知道这句话是谁说的 —— 这是对话模板的基础。'],
+    metric:[['消息条数','1'],['字符数','32'],['耗时','< 1 ms']],
+    viz:'typer'
+  },
+  {
+    en:'Harness 组装上下文', cn:'Agent Runtime', layer:'客户端',
+    service:'DeepSeek Harness（本机 Node 进程，插件化）',
+    serviceCn:'它不跑模型。它决定"给模型看什么"：系统提示 + 历史 + 工具清单 + 你的新消息。',
+    input:{label:'会话历史 + 工具清单 + 新消息', lines:['history : 12 条','tools   : 8 个（含参数 schema）','new     : 你刚发的 1 条']},
+    output:{label:'一个 HTTP 请求体', lines:['POST /chat/completions','{','  "model": "deepseek-v4.1-flash",','  "messages": [ {"role":"system"}, ..., {"role":"user"} ],','  "tools": [ {"name":"web_search","parameters":{...}}, ... ],','  "stream": true','}']},
+    role:['拼上下文：决定什么进窗口、什么被截断','把工具定义整理成模型能懂的 JSON schema','负责"多轮"：模型无状态，历史必须每次重发'],
+    why:['模型不记得上一轮。所谓"记住对话"，是客户端每轮重发整段历史 —— 上下文长度直接等于钱和延迟。','工具清单其实也是 prompt 的一部分：模型只能调用你描述过的东西。'],
+    metric:[['请求体','≈ 6 KB'],['占上下文','≈ 1.8k tokens'],['历史','每轮重发']],
+    viz:'json'
+  },
+  {
+    en:'协议编解码', cn:'Entrypoint + Recipe', layer:'云 · 接入层',
+    service:'Entrypoint 网关 + deepseek-recipe（Rust 库）',
+    serviceCn:'把三种 API 协议（Chat Completions / Responses / Messages）统一成一种"对话"，再渲染成 prompt、切成 token。',
+    input:{label:'请求 JSON（三种协议之一）', lines:['{"messages":[...], "tools":[...], "stream":true}','// 也可能是 Responses 或 Messages 协议']},
+    output:{label:'prompt 文本 → token ID 数组', lines:['prompt: "<|User|>帮我查一下 DeepSeek 的 MLA 是什么…<|Assistant|>"','tokens: [151644, 872, 198, 30594, 100156, ...]','count : 2018']},
+    role:['协议归一：三种 API 格式 → 一个 Conversation 结构','模板渲染：套上该模型版本的对话模板与特殊 token','分词：文本 → Token ID；顺带做鉴权、限流、计费'],
+    why:['同一模型要服务多种客户端协议，转换必须在入口一次做完，后面只认 token。','特殊 token 只能由服务端插入：用户输入里的 <|User|> 必须当普通文本，否则能注入控制符、劫持对话。'],
+    metric:[['协议','3 → 1'],['token','2018'],['分词','分段并行']],
+    viz:'tokens'
+  },
+  {
+    en:'前缀匹配', cn:'KV Cache Lookup', layer:'云 · 接入层',
+    service:'Entrypoint 的 KV cache 检查（查 kvcache-store 元数据）',
+    serviceCn:'这段 prompt 以前算过吗？只比对元数据哈希链，不搬数据。',
+    input:{label:'token ID 序列', lines:['[151644, 872, 198, 30594, ...]  // 2018 个']},
+    output:{label:'命中长度 + 需要补算的后缀', lines:['hit_len  = 1792     // 前 1792 个 token 的 KV 已存在','miss_len = 226      // 只需现算这 226 个','hit_rate = 88.8%']},
+    role:['用前缀哈希查"这段上下文算过没有"','命中就跳过重复的 Prefill —— 这是最省钱的一步','把命中信息带给后续路由'],
+    why:['同样的系统提示、长文档、代码仓，每天被成千上万人重复问，重算一遍就是白烧 GPU。','缓存不放在本机磁盘而放共享存储，是为了让任何一台 prefill 机器都能命中任何前缀；否则只能按前缀亲和度路由，负载就无法均衡。'],
+    metric:[['命中','1792 tokens'],['补算','226 tokens'],['省下','88.8%']],
+    viz:'hit'
+  },
+  {
+    en:'Prefill 路由', cn:'Prefill Load Balancer', layer:'云 · 调度层',
+    service:'Prefill LB（按上下文长度分 4 档）',
+    serviceCn:'短请求和 20 万 token 的请求成本差几个数量级，混在一个池里会互相拖死。',
+    input:{label:'未命中长度 + 总长度', lines:['miss_len  = 226','total_ctx = 2018','bucket    = "< 16K"']},
+    output:{label:'选中的引擎 + 时间预算', lines:['engine = prefill-07  (EP4 / DP4)','quota  = 8.0 ms      // 这一步最多算多久','chunk  = 226         // 一次算多少 token']},
+    role:['按总上下文长度分档：<16K / 16–64K / 64–256K / ≥256K','按各档的算力需求动态分配引擎数量','给引擎发"这一步的时间预算"，引擎按预算决定拉多少请求'],
+    why:['分档是为了保护尾延迟：一个 256K 的请求会把同池所有短请求的首字延迟拖长。','prefill 引擎是"按剩余时间主动拉活"，而不是被动等派单 —— 这样取活、备批能和当前计算重叠。'],
+    metric:[['档位','4 档'],['并行度','EP2–8 / DP2–8'],['目标','TTFT 稳']],
+    viz:'buckets'
+  },
+  {
+    en:'Prefill 计算', cn:'把 prompt 读完', layer:'云 · 算力层',
+    service:'Prefill 引擎（一台 8 卡机，EP2–8 / DP2–8）',
+    serviceCn:'一次前向，把 226 个新 token 在每一层的 KV 都算出来。这是"理解"，不是"生成"。',
+    input:{label:'226 个 token 的 ID', lines:['ids = [30594, 100156, ...]   // 226 个','device = 该 8 卡机的 HBM']},
+    output:{label:'每层每 token 的 KV + 最后一个位置的隐藏状态', lines:['KV     : 226 × 61 层 × 576 维 ≈ 7.9 M 个数 (FP8 ≈ 7.9 MB)','hidden : [7168]   // 最后一个 token 的向量，用来出第一个词']},
+    role:['QKV 投影 + MLA 注意力 + MoE 前馈，逐层算完','只激活 top-8 专家：671B 参数里这个 token 只碰 37B','把 KV 写进分页缓存，供 decode 复用'],
+    why:['prefill 是大矩阵乘、算力受限，所以并行度要小（EP2–8）：批次已经够大，再切只会增加通信。','MLA 把每 token 每层 KV 压到 576 个数，226 个 token 的缓存只有约 8 MB；没有这个压缩，这里是约 560 MB。'],
+    metric:[['新算','226 tok'],['KV','≈ 7.9 MB'],['激活','37B / 671B']],
+    explainers:['qkv', 'experts'],
+    viz:'layers'
+  },
+  {
+    en:'KV 落盘与传输', cn:'Storage + P→D', layer:'云 · 存储层',
+    service:'kvcache-store（3FS 集群）+ P→D 传输通道',
+    serviceCn:'KV 比重新算便宜得多，所以它被当成一等公民存起来，还要从 prefill 机器搬到 decode 机器。',
+    input:{label:'内存里的 KV 块', lines:['226 个 token 的 KV','分页后 = 2 个 block（每块 128 token）']},
+    output:{label:'3FS 上的持久块 + 目标 decode 引擎 HBM 里的副本', lines:['key  = hash(prefix)        // 前缀指纹','path = 3fs://kv/ab/cd/ef/block-0017','replica → decode-42 的 HBM（RDMA / GDR 搬入）']},
+    role:['按 128 token 一块分页写盘，供以后任何请求命中','把 KV 从 prefill 机器送到 decode 机器的显存','写失败不报错，读的时候严格校验（write-back 策略）'],
+    why:['prefill 和 decode 已是两批机器，KV 必须跨机搬运；搬运开销远小于重算。','共享存储让"缓存命中"与"请求被路由到哪台机器"解耦 —— 这是整套负载均衡的前提。'],
+    metric:[['容量','≈ 100 PiB'],['TTL','3 天 / 7 天'],['纠删码','10+2']],
+    viz:'lane'
+  },
+  {
+    en:'Decode 路由', cn:'Decode Load Balancer', layer:'云 · 调度层',
+    service:'Decode LB（二维平衡：并发数 × 总 KV 长度）',
+    serviceCn:'挑一张卡，既要它别太忙（batch 别太大），也要它的 KV 别太长（attention 别太贵）。',
+    input:{label:'请求 + 全部 decode 引擎的实时负载', lines:['candidates: 64 个 rank','每卡状态 : {running: 52, kv_len: 38k tokens}']},
+    output:{label:'目标 decode 引擎（选中就钉住）', lines:['target = decode-42  (EP64 内 rank 42)','理由   = 并发偏低 且 该卡总 KV 较短']},
+    role:['把"请求数"和"总 KV 长度"两个维度同时压平','短请求往"并发低但 KV 长"的卡上塞，长请求反过来','一旦选定就固定在这张卡，直到生成结束'],
+    why:['只按请求数分发会出问题：两张卡都跑 50 个请求，但一张总 KV 是另一张的 10 倍，attention 慢一个量级。','decode 是同步循环、中途不能快进，所以入口必须拿全局视角做这个决定。'],
+    metric:[['实例','EP64–128'],['维度','2 维'],['达标','≈ 80%']],
+    viz:'gauge'
+  },
+  {
+    en:'Decode 循环', cn:'一个 token 一个 token', layer:'云 · 算力层',
+    service:'Decode 引擎（宽 EP 64–128 的超级节点）',
+    serviceCn:'循环四件事：调度 → 前向 → 采样 → 后处理。每转一圈，吐出一个（或几个）token。',
+    input:{label:'上一个 token + 全部 KV', lines:['last_token = 30594','KV：2018 个位置，已在 HBM']},
+    output:{label:'下一个 token（以及它的分数）', lines:['logits : [129280]        // 词表大小','→ TopK → 采样','token_id = 872           // "是"']},
+    role:['前向：MLA 注意力 + MoE 专家并行 + EPLB 保证没有短板卡','投机解码：草稿模型先猜 5 个，DSpark 用置信度决定验证几个','采样：TopK + temperature；结构化输出用语法自动机做 mask'],
+    why:['decode 每步只算 1 个 token，却要读完整条 KV —— 瓶颈是显存带宽而不是算力；所以要用大 EP 摊开专家、用投机解码一次验证多个 token。','调度与后处理是纯 CPU 逻辑，会和下一步前向重叠（异步调度），否则 GPU 会空转。'],
+    metric:[['每步','读全量 KV'],['草稿','5 → 动态'],['吞吐','+4–7%']],
+    explainers:['qkv'],
+    viz:'decode'
+  },
+  {
+    en:'流式回传', cn:'Streaming Back', layer:'云 → 客户端',
+    service:'Entrypoint 流式解析 + Harness 回合循环',
+    serviceCn:'token 流被还原成"思考过程 / 正文 / 工具调用"，工具执行结果再喂回去 —— 这就是 Agent 的闭环。',
+    input:{label:'SSE 分块的 token', lines:['data: {"delta":{"content":"MLA"}}','data: {"delta":{"content":" 是"}}','data: {"delta":{"tool_call":{"name":"web_search"}}}']},
+    output:{label:'结构化事件 + 下一轮请求', lines:['event: reasoning | content | tool_call','→ Harness 执行 web_search','→ {"role":"tool","content":"..."}','→ 回到第 2 站，再来一轮']},
+    role:['跨块解析：一个汉字或一段 JSON 可能被切成几个 chunk，需要状态机','把 token 还原成协议事件（思考内容、正文、工具名、参数片段）','工具执行完把结果作为新消息塞回上下文，形成"感知-行动"循环'],
+    why:['按 token 切分意味着 UTF-8 字符和 JSON 参数都可能断裂，必须缓冲到完整再输出，否则前端显示乱码。','模型没有"手"，工具副作用全部由客户端执行 —— 这是 Agent 与纯聊天机器人的分界线。'],
+    metric:[['粒度','按 token'],['解析','增量状态机'],['闭环','工具→再请求']],
+    viz:'stream'
+  },
+  {
+    en:'复盘：为什么这么多服务', cn:'The Full Picture', layer:'总览',
+    service:'把 10 跳压成一句话',
+    serviceCn:'不是 DeepSeek 喜欢拆服务，是四个物理约束逼出来的。',
+    input:{label:'你最初的理解', lines:['"服务器部署一个模型，Harness 调接口，交互就完事了。"']},
+    output:{label:'实际的结构', lines:['1 个模型   = 64~128 卡的一个实例','3 个池     = VE / Prefill / Decode','4 个均衡器 = P-LB / D-LB / VE-LB / EPLB','1 个存储   = KV cache on 3FS','2 个协议层 = Recipe（协议） + Harness（Agent）']},
+    role:['模型装不进一张卡 → 一个实例是几十上百张卡','prefill 算力受限、decode 带宽受限 → 必须拆池，GPU 配比约 1:1','KV 缓存成为基础设施 → 独立存储 + 前缀匹配 + 跨机搬运','每类负载都有短板 → 四个均衡器分别收拾'],
+    why:['便宜的本质：别重复算（KV 命中）+ 别算没用到的参数（MoE 只激活 5.5%）+ 别让卡闲着（EP 摊薄带宽）。','你看到的"很多服务"，一半在云上（接入 / 调度 / 存储 / 算力），一半在你本机（Web 服务、Agent 进程、工具沙箱）。'],
+    metric:[['一次请求','10 跳'],['每天','155 万亿 tok'],['128K 序列','8.58 GiB']],
+    viz:'summary'
+  }
+];
+
+var TERMS = Object.keys(GMAP).sort(function(a, b){ return b.length - a.length; });
+var TERM_RE = new RegExp('(?<![A-Za-z])(?:' + TERMS.map(function(t){
+  return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}).join('|') + ')(?![A-Za-z])', 'gi');
+
+function annotate(s){
+  if (!s) return '';
+  return String(s).split(/(<[^>]+>)/).map(function(seg){
+    if (seg.charAt(0) === '<') return seg;
+    return seg.replace(TERM_RE, function(m){
+      return '<abbr data-k="' + m + '">' + m + '</abbr>';
+    });
+  }).join('');
+}
+function esc(s){
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function pre(lines){
+  return '<pre>' + lines.map(esc).join('\n') + '</pre>';
+}
+
+var cur = 0, timer = null, playing = false;
+
+function renderRail(){
+  var h = '<div class="hint">11 个站点 · 点击跳转</div>';
+  S.forEach(function(s, i){
+    var cls = 'station' + (i === cur ? ' active' : (i < cur ? ' done' : ''));
+    h += '<div class="' + cls + '" data-i="' + i + '">'
+      + '<div class="num">' + (i === 10 ? '★' : (i + 1)) + '</div>'
+      + '<div><div class="t">' + s.en + '</div><div class="s">' + s.cn + ' · ' + s.layer + '</div></div>'
+      + (i < S.length - 1 ? '<div class="rail-line"></div>' : '')
+      + '</div>';
+  });
+  var r = document.getElementById('rail');
+  r.innerHTML = h;
+  Array.prototype.forEach.call(r.querySelectorAll('.station'), function(el){
+    el.onclick = function(){ goto(parseInt(el.dataset.i, 10), true); };
+  });
+}
+
+function renderStage(){
+  var s = S[cur];
+  var h = '<div class="stage-head"><div><div class="step-of">STEP ' + (cur + 1) + ' / ' + S.length + '</div>'
+        + '<h1>' + s.en + '<small>' + s.cn + ' · ' + s.layer + '</small></h1></div></div>';
+  h += '<div class="badges"><span class="badge b-blue">' + annotate(s.service) + '</span>'
+     + '<span class="badge b-teal">悬停蓝色虚线词看缩写批注</span></div>';
+  h += '<div class="flowstrip">'
+     + '<div class="fs-box"><span>这一刻 · 进来</span>' + annotate(s.input.label) + '</div>'
+     + '<div class="fs-op">' + annotate(OPS[cur]) + '</div>'
+     + '<div class="fs-box out"><span>下一刻 · 出去</span>' + annotate(s.output.label) + '</div>'
+     + '</div>';
+  h += '<div class="cards">';
+  h += '<div class="card hl"><h3><i class="dot"></i>① 这一步是谁在处理</h3><p>' + annotate(s.serviceCn) + '</p></div>';
+  h += '<div class="two">';
+  h += '<div class="card"><h3><i class="dot"></i>② 进来的是什么</h3><p class="cap">' + annotate(s.input.label) + '</p>' + pre(s.input.lines) + '</div>';
+  h += '<div class="card"><h3><i class="dot"></i>③ 出去变成了什么</h3><p class="cap">' + annotate(s.output.label) + '</p>' + pre(s.output.lines) + '</div>';
+  h += '</div>';
+  h += '<div class="card"><h3><i class="dot"></i>④ 这一步起什么作用</h3><ul class="pts">';
+  s.role.forEach(function(x){ h += '<li>' + annotate(x) + '</li>'; });
+  h += '</ul>';
+  if (s.explainers && s.explainers.length){
+    h += '<div class="exbtns">';
+    s.explainers.forEach(function(k){
+      var label = k === 'qkv'
+        ? 'Q / K / V 到底在算什么？(逐步演示)'
+        : '专家(Expert)是什么？8 个专家 + 专家并行(EP) (逐步演示)';
+      h += '<button class="exbtn" data-ex="' + k + '">' + label + ' →</button>';
+    });
+    h += '</div>';
+  }
+  h += '</div>';
+  h += '<div class="card"><h3><i class="dot"></i>⑤ 为什么要这么干</h3><ul class="pts">';
+  s.why.forEach(function(x){ h += '<li>' + annotate(x) + '</li>'; });
+  h += '</ul><div class="metric">';
+  s.metric.forEach(function(m){ h += '<div>' + m[0] + '<b>' + m[1] + '</b></div>'; });
+  h += '</div></div></div>';
+  var st = document.getElementById('stage');
+  st.innerHTML = h;
+  st.scrollTop = 0;
+  Array.prototype.forEach.call(st.querySelectorAll('.exbtn'), function(el){
+    el.onclick = function(){ openExplainer(el.dataset.ex); };
+  });
+}
+
+function chips(arr, cls, step){
+  var h = '<div class="chiprow">';
+  arr.forEach(function(t, i){
+    h += '<span class="chip ' + cls + '" style="animation-delay:' + (i * (step || 45)) + 'ms">' + esc(t) + '</span>';
+  });
+  return h + '</div>';
+}
+
+function renderArt(){
+  var s = S[cur], v = s.viz;
+  var h = '<h3>数据此刻长这样</h3><div class="sub">第 ' + (cur + 1) + ' 站 · ' + s.cn + '</div><div class="viz">';
+  if (v === 'typer'){
+    h += '<div class="typer" id="typer"></div><div class="note">输入框里只是一段文本 —— 还没有任何结构。</div>';
+  } else if (v === 'json'){
+    h += chips(['system','12 条历史','8 个工具','user'], 'ev', 90);
+    h += pre(['{','  "messages": [ ... 13 条 ],','  "tools": [ ... 8 个 ],','  "stream": true','}']);
+    h += '<div class="note">历史越长，这个包越大；每轮都要重发一遍。</div>';
+  } else if (v === 'tokens'){
+    h += chips(['<|User|>','帮','我','查','一下',' Deep','Seek',' 的',' ML','A',' 是','什么','<|Assistant|>'], 'tok', 70);
+    h += pre(['[151644, 872, 198, 30594, 100156, ...]   // 2018 个']);
+    h += '<div class="note">文本变成了整数 ID。从这里开始，整条链路只认数字。</div>';
+  } else if (v === 'hit'){
+    h += '<div class="bar hit"><i style="width:88.8%"></i><span>命中 1792 / 2018 tokens（直接复用）</span></div>';
+    h += '<div class="bar miss"><i style="width:11.2%"></i><span>要现算 226</span></div>';
+    h += '<div class="note">命中的部分不花钱；只有 226 个 token 真正进 GPU。</div>';
+  } else if (v === 'buckets'){
+    h += '<div class="cards-mini"><div class="m on">&lt;16K<br>← 本请求</div><div class="m">16–64K</div><div class="m">64–256K</div><div class="m">≥256K</div></div>';
+    h += '<div class="gauge"><div class="lab"><span>该档可用引擎</span><span>8 台</span></div><div class="track"><i style="width:62%"></i></div></div>';
+    h += '<div class="note">按档位分池：长请求再长，也压不垮短请求的首字延迟。</div>';
+  } else if (v === 'layers'){
+    h += '<div class="note" style="border:0;padding:0">61 层 × 每 token 一份 576 维 KV（点亮 = 该层算完）</div>';
+    var blocks = '';
+    for (var i = 0; i < 61; i++){ blocks += '<i style="animation-delay:' + (i * 14) + 'ms"></i>'; }
+    h += '<div class="grid61">' + blocks + '</div>';
+    h += '<div class="note">226 × 61 × 576 ≈ 7.9 MB（FP8）。同样的量，普通 MHA 要 560 MB。</div>';
+  } else if (v === 'lane'){
+    h += '<div class="lane"><div class="packet"></div>'
+       + '<div class="node"><b>Prefill HBM</b>刚算出的 KV</div>'
+       + '<div class="node"><b>3FS 存储</b>128 token / 块</div>'
+       + '<div class="node"><b>Decode HBM</b>准备开吐</div></div>';
+    h += '<div class="note">缓存命中与"请求去哪台机器"解耦，路由才能纯做负载均衡。</div>';
+  } else if (v === 'gauge'){
+    h += '<div class="gauge"><div class="lab"><span>并发数（决定 batch 大小）</span><span>52 / 64</span></div><div class="track"><i style="width:81%"></i></div></div>';
+    h += '<div class="gauge"><div class="lab"><span>总 KV 长度（决定 attention 成本）</span><span>38k tokens</span></div><div class="track"><i style="width:44%"></i></div></div>';
+    h += '<div class="cards-mini"><div class="m">rank 40</div><div class="m on">rank 42</div><div class="m">rank 43</div><div class="m">rank 47</div></div>';
+    h += '<div class="note">两个维度都要压平：选中的那台既不太忙，KV 也不太长。</div>';
+  } else if (v === 'decode'){
+    h += '<div class="loop"><div class="s on">schedule 调度</div><div class="s on">forward 前向</div><div class="s">sample 采样</div><div class="s">post 后处理</div></div>';
+    h += '<div class="typer" id="typer2"></div>';
+    h += '<div class="note">转一圈约吐 1–5 个 token（投机解码一次验证多个）。</div>';
+  } else if (v === 'stream'){
+    h += '<div class="stream">data: {"content":"MLA"}<br>data: {"content":" 是"}<br>data: {"content":"一种"}<br>data: {"tool_call":"web_search"}</div>';
+    h += chips(['reasoning','content','tool_call','tool_result'], 'ev', 80);
+    h += '<div class="note">半个汉字会先缓冲；工具调用参数也是边生成边解析。</div>';
+  } else {
+    h += '<div class="cards-mini"><div class="m">Harness</div><div class="m">Entrypoint</div><div class="m on">Prefill</div><div class="m on">Decode</div></div>';
+    h += '<div class="cards-mini" style="margin-top:6px"><div class="m">KV 存储</div><div class="m">4 个 LB</div><div class="m">Kernel</div><div class="m">GPU</div></div>';
+    h += '<div class="note">10 跳里，只有第 1–2 站在你机器上，其余都在云上。</div>';
+  }
+  h += '</div>';
+  document.getElementById('art').innerHTML = h;
+  if (v === 'typer') typeInto('typer', '帮我查一下 DeepSeek 的 MLA 是什么，顺便对比 MHA', 26);
+  if (v === 'decode') typeInto('typer2', 'MLA 是一种注意力结构，它把 KV 缓存压缩成低维潜在向量…', 20);
+}
+
+function typeInto(id, text, speed){
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = '';
+  var i = 0;
+  var tick = setInterval(function(){
+    el.textContent = text.slice(0, ++i);
+    if (i >= text.length) clearInterval(tick);
+  }, speed);
+}
+
+function renderDots(){
+  var d = document.getElementById('dots');
+  var h = '';
+  S.forEach(function(_, i){
+    h += '<i class="' + (i === cur ? 'on' : (i < cur ? 'over' : '')) + '" data-i="' + i + '"></i>';
+  });
+  d.innerHTML = h;
+  Array.prototype.forEach.call(d.querySelectorAll('i'), function(el){
+    el.onclick = function(){ goto(parseInt(el.dataset.i, 10), true); };
+  });
+}
+
+function restartAuto(){
+  var bar = document.querySelector('#auto i');
+  bar.style.transition = 'none';
+  bar.style.width = '0%';
+  void bar.offsetWidth;
+  if (playing){
+    bar.style.transition = 'width 6.5s linear';
+    bar.style.width = '100%';
+  }
+}
+
+function goto(i, manual){
+  cur = Math.max(0, Math.min(S.length - 1, i));
+  renderRail(); renderStage(); renderArt(); renderDots(); restartAuto();
+  if (manual) pause();
+}
+function next(){ if (cur < S.length - 1) goto(cur + 1); else pause(); }
+function prev(){ goto(cur - 1); }
+
+function play(){
+  playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ 暂停';
+  restartAuto();
+  if (timer) clearInterval(timer);
+  timer = setInterval(next, 6500);
+}
+function pause(){
+  playing = false;
+  document.getElementById('btnPlay').textContent = '▶ 自动播放';
+  if (timer) { clearInterval(timer); timer = null; }
+  restartAuto();
+}
+
+function renderGlossary(filter){
+  var q = (filter || '').toLowerCase();
+  var h = '', n = 0;
+  G.forEach(function(g){
+    var hit = !q || g[0].toLowerCase().indexOf(q) >= 0 || g[1].toLowerCase().indexOf(q) >= 0 || g[2].indexOf(q) >= 0;
+    if (!hit) return;
+    n++;
+    h += '<div class="gitem"><b>' + g[0] + '</b><span class="full">' + g[1] + '</span>'
+       + '<p><b style="color:#fff">' + g[2] + '</b> · ' + g[3] + '</p></div>';
+  });
+  document.getElementById('glist').innerHTML = h || '<div class="gitem"><p style="color:var(--dim)">没找到，换个词试试。</p></div>';
+  document.getElementById('gcount').textContent = '共 ' + G.length + ' 条 · 当前显示 ' + n + ' 条';
+}
+
+function openGlossary(k){
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('gsearch').value = k || '';
+  renderGlossary(k || '');
+}
+
+document.addEventListener('mouseover', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('abbr') : null;
+  var tip = document.getElementById('tip');
+  if (!t){ tip.style.display = 'none'; return; }
+  var g = GMAP[t.dataset.k];
+  if (!g){ tip.style.display = 'none'; return; }
+  var full = (g[1].toLowerCase() === g[0].toLowerCase()) ? '' : '<span class="f">' + g[1] + '</span>';
+  tip.innerHTML = '<b>' + g[0] + '</b>' + full + '<span>' + g[2] + ' —— ' + g[3] + '</span><span style="display:block;margin-top:4px;color:#5f7183">点击展开完整术语表</span>';
+  tip.style.display = 'block';
+  var r = t.getBoundingClientRect();
+  var top = r.top - tip.offsetHeight - 8;
+  if (top < 74) top = r.bottom + 10;
+  var left = Math.min(Math.max(8, r.left - 20), window.innerWidth - tip.offsetWidth - 8);
+  tip.style.top = top + 'px';
+  tip.style.left = left + 'px';
+});
+document.addEventListener('click', function(e){
+  var t = e.target && e.target.closest ? e.target.closest('abbr') : null;
+  if (t) openGlossary(t.dataset.k);
+});
+document.getElementById('btnPlay').onclick = function(){ playing ? pause() : play(); };
+document.getElementById('btnNext').onclick = function(){ pause(); next(); };
+document.getElementById('btnPrev').onclick = function(){ pause(); prev(); };
+document.getElementById('btnReset').onclick = function(){ pause(); goto(0); };
+document.getElementById('btnGlossary').onclick = function(){ openGlossary(''); };
+document.getElementById('btnClose').onclick = function(){ document.getElementById('panel').classList.remove('open'); };
+document.getElementById('gsearch').oninput = function(e){ renderGlossary(e.target.value); };
+document.getElementById('panel').onclick = function(e){ if (e.target.id === 'panel') this.classList.remove('open'); };
+document.addEventListener('keydown', function(e){
+  if (e.key === 'ArrowRight'){ pause(); next(); }
+  if (e.key === 'ArrowLeft'){ pause(); prev(); }
+  if (e.code === 'Space' && e.target.tagName !== 'INPUT'){ e.preventDefault(); playing ? pause() : play(); }
+});
+
+renderRail(); renderStage(); renderArt(); renderDots(); renderGlossary('');
+</script>
+<div id="ex">
+  <div class="ex-box">
+    <header>
+      <b id="exTitle"></b><span id="exSub"></span>
+      <div id="exTabs" class="ex-tabs"></div>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="exClose">关闭（Esc）</button>
+    </header>
+    <div class="ex-main">
+      <div class="ex-text" id="exText"></div>
+      <div class="ex-viz" id="exViz"></div>
+    </div>
+    <footer class="ex-foot">
+      <button class="btn ghost" id="exPrev">← 上一步</button>
+      <div class="ex-dots" id="exDots"></div>
+      <button class="btn primary" id="exNext">下一步 →</button>
+    </footer>
+  </div>
+</div>
+<script>
+/* ============ 概念放大镜：QKV / 专家与专家并行 ============ */
+var EX = {
+qkv: {
+  title: 'Q / K / V 到底是什么',
+  sub: '从「Attention Is All You Need」的公式，到一次能看见的加权求和',
+  steps: [
+    {
+      t: '先把公式扔掉：Q、K、V 是同一个词的三个身份',
+      p: '同一个 token 进到注意力层，会被复制成三种角色。用查资料打比方最好懂：',
+      pts: [
+        '<b>Query（查询）</b>：我现在的疑问 —— "我想找跟我相关的信息"',
+        '<b>Key（键）</b>：每个词贴的标签 —— "我这里大概讲的是什么"',
+        '<b>Value（值）</b>：每个词真正的货 —— "如果你需要，我这里提供这些内容"',
+        '流程只有三步：Query 和每个 Key 比相似度 → Softmax 变成权重 → 按权重把 Value 加权求和'
+      ],
+      viz: 'qkv-cards'
+    },
+    {
+      t: '先纠正一个关键点：ID 不是向量，第一步是「查表」',
+      p: '你的 ID（比如 5）只是一个<b>行号</b>，它不是数字意义上的 5。第一步是拿它去 embedding（嵌入）表里<b>取一行</b>，得到一个 7168 维向量 —— 这一步是查表，不是相乘。',
+      pts: [
+        'embedding 表有 129280 行（词表大小）× 7168 列（维度）；ID = 5 就是取第 5 行',
+        'ID 3 和 ID 7 之间没有算术关系，所以绝不可能"用 ID 去乘 W"',
+        '取出来的这行向量记为 <code>x</code>，它才是这一层真正的输入',
+        '同一个 token 在不同位置查出来的 x 完全相同 —— 位置信息是后面用 RoPE 加进去的'
+      ],
+      viz: 'qkv-embed'
+    },
+    {
+      t: '这三份是怎么来的？三个矩阵乘出来的',
+      p: '输入是这一层每个 token 的隐向量 <code>x</code>（DeepSeek-V3 里是 7168 维）。三套权重各自乘一次，就得到三份向量：',
+      pts: [
+        'q = W_q · x，k = W_k · x，v = W_v · x —— W 全是训练出来的参数，没人手工设计',
+        '每头维度：q/k = 128（内容）+ 64（位置，RoPE 用）= 192；v = 128',
+        '多头（Head）意味着每头各有自己的一套 W_q / W_k / W_v；V3 是 128 头'
+      ],
+      viz: 'qkv-proj'
+    },
+    {
+      t: '真实数字走一遍：4 个 token，6 维玩具模型',
+      p: '下面是 <code>experiments/02-mla/04_qkv_walkthrough.py</code> 真跑出来的数（玩具规模，能手算；真实 V3 是 7168 维、128 头）。句子：<b>我 / 爱 / 吃 / 苹果</b>，取最后一个位置"苹果"当 Query。',
+      pts: [
+        '整段一次性算：<code>Q = X · W_Q</code>，X 是 4×6，W_Q 是 6×3 → Q 是 4×3（不是逐字循环！）',
+        'q(苹果) = [-0.376, -0.649, -0.193]，分别和 4 个位置的 k 做点积：+0.675 / -0.761 / -0.380 / +0.559',
+        '除以 √3 再 softmax → 权重 0.343 / 0.150 / 0.187 / 0.321',
+        '输出 = Σ 权重 × v = [-0.165, -0.053, 0.659]；逐项手算与矩阵乘结果完全一致'
+      ],
+      viz: 'qkv-numbers'
+    },
+    {
+      t: '第一步：Query 和每个 Key 做点积 = 相似度',
+      p: '点积越大，说明这个 Key 的标签和我的 Query 越匹配。例：句子"我 爱 吃 苹果"，现在算"苹果"这个位置的输出，拿它的 q 分别和 4 个位置的 k 做点积：',
+      pts: [
+        '点积 = 对应维度相乘再相加，结果是一个<b>标量分数</b>，不是向量',
+        '这一步还没有 Softmax，分数可正可负；分数大不代表一定被选中，要等下一步归一化'
+      ],
+      viz: 'qkv-scores'
+    },
+    {
+      t: '第二步 + 第三步：Softmax 变权重，按权重混合 Value',
+      p: 'Softmax 把分数变成"非负、且加起来正好等于 1"的权重；然后用这些权重把所有 Value 加起来。',
+      pts: [
+        '输出 = Σ 权重 × Value —— 所以注意力的本质是<b>按相关度做加权平均</b>，不是"去数据库里取一条"',
+        '权重 0.44 的那个 Value 贡献最多，但它没有把别的完全丢掉',
+        '这也是为什么注意力可微、能训练：整个操作都是加权求和'
+      ],
+      viz: 'qkv-softmax'
+    },
+    {
+      t: '每个位置都有自己的 Q，也都有自己的输出',
+      p: '前面只跟了"苹果"这一行，是因为我们要算的是它的输出。<b>四个 token 都各自算了一遍</b>：Q、K、V 各有 4 行，输出也有 4 行。',
+      pts: [
+        '第 i 行输出 = 用 q_i 和所有 k_j（j ≤ i）打分，再按权重混合所有 v_j',
+        '因果掩码（causal mask）让位置 i 只能看 j ≤ i，所以权重矩阵是<b>下三角</b>，上三角全是 0',
+        '第 1 行只有一个 1（"我"只能看自己）；第 4 行就是我们前面算的 0.343 / 0.150 / 0.187 / 0.321',
+        '整段的注意力 = 一次 Q·Kᵀ（4×4 矩阵）+ 一次 权重·V（4×3），没有循环'
+      ],
+      viz: 'qkv-matrix'
+    },
+    {
+      t: '为什么公式里要除以 √d',
+      p: '如果 q、k 的每一维近似独立、均值 0 方差 1，那么点积的方差约等于 d。d = 128 时标准差约 <span class="mono teal">11.3</span>：分数被拉得很开，Softmax 会饱和成一个 one-hot（一个 1，其余约 0），梯度几乎消失。',
+      pts: [
+        '除以 √128（≈11.3）后，分数回到"个位数"量级，Softmax 分布柔和，梯度健康',
+        'V3 的 softmax_scale 就是 qk_head_dim^-0.5，长上下文时再乘 YaRN 的 mscale',
+        '注意：这一步只是<b>把分布拉回合理范围</b>，不改变"谁最相关"的相对顺序'
+      ],
+      viz: 'qkv-scale'
+    },
+    {
+      t: '为什么要 128 个头，而不是一个头',
+      p: '一个头只能学一种"相关性"。多头 = 并行学 128 种不同的匹配模式，各自算完再拼起来乘 W_o 融合。',
+      pts: [
+        '有的头盯语法（主谓关系），有的盯指代（它=谁），有的盯位置（前一个词），有的盯标点',
+        '128 头 × 192 维 = 24576 维，再经 W_o 压回 7168 维；头的数量是超参，不是越多越好',
+        'DeepSeek 的 MLA 也是 128 头 —— 变的只是"怎么缓存 K/V"，不是头数'
+      ],
+      viz: 'qkv-heads'
+    },
+    {
+      t: '注意力输出是"中间产物"，不是答案',
+      p: '注意力算出来的只是一个"看过上下文的向量"。它要经过输出投影、残差相加、归一化、再过 61 层，最后才变成"下一个词"的概率。',
+      pts: [
+        '真实链路：注意力输出（每头 128 维 → 拼成 16384）→ 乘 W_O → 变回 7168 维 → 与输入相加（残差）',
+        '然后进 MoE（前馈网络），再进下一层；61 层走完，只有<b>最后一个位置</b>的向量会被拿去出词',
+        '最后一步是 lm_head：7168 × 129280 的矩阵乘 → logits → softmax → 采样出一个 token',
+        '为什么只取最后一个位置：要预测第 N+1 个词，只需要"位置 N 看完整个上下文后的向量"',
+        '为什么缓存里没有它：KV cache 存的是 K/V 投影，不是这个向量（hidden state）—— 所以前缀命中后最后位置仍要重算'
+      ],
+      viz: 'qkv-logits'
+    },
+    {
+      t: 'DeepSeek 的改写：K/V 不再逐头存下来',
+      p: '标准 MHA 要把每头的 K、V 全部存进缓存，供后续 token 复用；MLA 换成：先把 K/V 压成 512 维潜在向量 c，再单独存 64 维位置键 k_pe，需要时把 W_k / W_v "吸收"进 Q 和输出。',
+      pts: [
+        '缓存从每 token 每层 32768 个数 → 576 个数（56.9 倍）',
+        '代价：每步多做一次投影；数学上完全等价（第 6 站与笔记里有数值验证）',
+        '所以"MLA 省显存"不是省在计算上，是省在<b>缓存</b>上'
+      ],
+      viz: 'qkv-mla'
+    },
+    {
+      t: '一页纸小结：这四个 token 怎么变成"下一个词"',
+      p: '"下一个词和四个 token 都相关"——对的。但相关的方式是：<b>最后一个位置的 Query，把前面所有位置的 Value 按权重混进来</b>，不是把 4 行输出求平均。',
+      pts: [
+        '四个 token 都做了：查表 → ×W_Q / ×W_K / ×W_V（一次矩阵乘全算完）',
+        '每个位置各得一行输出；<b>只有最后一个位置的输出</b>会进入 lm_head',
+        '前 3 行输出丢掉，但它们的 K/V 留在缓存里，下一步 decode 还要用',
+        '实测：只把"爱"换成别的词，下一个词的概率分布就变了（L1 距离 0.35）',
+        '模型预测的是 <b>token</b>（可能是词、半个词、标点），不是"字"；选词可以是 argmax（贪心），也可以按概率采样（temperature / top_p）'
+      ],
+      viz: 'qkv-summary'
+    }
+  ]
+},
+experts: {
+  title: '专家（Expert）与专家并行（EP）',
+  sub: '8 个专家到底是什么？为什么要把它们拆到 64 张卡上',
+  steps: [
+    {
+      t: '一个「专家」= 一个小号前馈网络',
+      p: 'Transformer 每层两块：注意力（token 之间交换信息）和前馈网络（每个 token 各自过一遍 MLP）。MoE 就是把这块前馈网络复制成很多份，每一份叫一个"专家"。',
+      pts: [
+        '一个专家 = <b>3 个权重矩阵</b>：W1、W3 把 7168 维升到 2048 维，W2 再压回 7168 维',
+        '结构上就是普通 MLP：<code>y = W2( SiLU(W1x) * W3x )</code> —— 没有卷积、没有特殊算子',
+        '差别只在于：专家更多、更"瘦"（中间 2048 维），而稠密层是 18432 维'
+      ],
+      viz: 'ex-mlp'
+    },
+    {
+      t: '算笔账：一个专家多大，一层多大',
+      p: '拿 V3（DeepSeek-V3）的真实配置算：每层 256 个路由专家 + 1 个共享专家。',
+      pts: [
+        '单个专家：3 × 7168 × 2048 = <b>44,040,192</b> 个参数，FP8 下约 <b>44 MB</b>',
+        '一层 256 个：约 <b>11.27 B</b> 参数；61 层里 58 层是 MoE → 约 653.7 B',
+        '所以专家不是"不同的算法/不同的模型"，而是<b>同构的小网络，只是权重不同</b>'
+      ],
+      viz: 'ex-size'
+    },
+    {
+      t: '路由器：256 选 8，谁决定的',
+      p: '路由器（Gate/Router）是一个 256 × 7168 的线性层：给这个 token 对 256 个专家各打一个分（V3 用 sigmoid），取分数最高的 8 个。',
+      pts: [
+        'top-8 是超参。V3 还加了分组约束：256 个专家分 8 组，先选 4 组，再在组内挑 8 个 —— 防止所有 token 挤在少数专家',
+        '另有一个 256 维的偏置，<b>只影响"选谁"、不影响"权重多少"</b>：选中的权重仍用原始分数归一化，再乘 route_scale=2.5',
+        '这个偏置就是"无辅助损失负载均衡"的核心：不用往损失里加均衡项，只靠调整偏置把负载拉平'
+      ],
+      viz: 'ex-route'
+    },
+    {
+      t: '8 个专家算完，怎么合并成一个输出',
+      p: '每个被选中的专家独立算一遍，再按 gate 权重加起来；最后还要加上那个"共享专家"的输出。',
+      pts: [
+        '输出 = Σ（gate 权重 × 该专家输出）+ 共享专家输出',
+        '共享专家每个 token 必走（V3 里有 1 个，44 MB），负责"通用知识"，避免每个专家都从零学常识',
+        '所以实际计算是 <b>8 选 + 1 必选</b>；激活参数 36.6B 就是这么来的'
+      ],
+      viz: 'ex-compute'
+    },
+    {
+      t: '那这 8 个到底算"什么专家"？',
+      p: '不是人给它们分的工。没有"数学专家 / 代码专家"这种可读标签 —— 它们是同构的小网络，靠训练自己分化：某些专家对某些模式（语种、标点、句法结构、高频短语）响应更强。',
+      pts: [
+        '论文里有"专家专业化"的观察，但<b>没有命名映射</b>；想知道某个专家管什么，只能离线统计"哪些 token 被路由到它"',
+        '所以别把 MoE 理解成"多个模型投票"，更像：<b>一个巨大的前馈网络被切成 256 份，每次只用其中 8 份</b>',
+        '下图的对应关系是<b>示意</b>，不是 V3 的真实路由表'
+      ],
+      viz: 'ex-specialize'
+    },
+    {
+      t: '专家并行（EP）：把 256 个专家分到 64 张卡上',
+      p: '一层专家就有 11 GB 以上，几十层根本放不进一张卡。做法是按专家编号切开分给不同 GPU：EP64 = 每卡 4 个专家（EP128 = 每卡 2 个）。',
+      pts: [
+        '计算时：token 要先"发"到持有目标专家的卡（all-to-all），算完再"收"回来（再来一次 all-to-all）',
+        '这就是 decode 阶段通信最贵的原因，也是为什么要 64–128 卡的超级节点（节点内走 NVLink / UB 才够快）',
+        '专家负载不均会让某张卡成短板 → 用 EPLB 给热专家加冗余副本并周期性重排'
+      ],
+      viz: 'ex-ep'
+    },
+    {
+      t: '为什么值得这么麻烦',
+      p: '一句话：<b>参数决定能力上限，激活量决定每步成本</b>。MoE 让这两个数解耦。',
+      pts: [
+        '671B 参数提供记忆容量，但每个 token 只读 9 个专家（8 + 1 共享）≈ 37B 的计算量',
+        '对比稠密模型：同样 671B 稠密，每个 token 都要算 671B —— 成本高 18 倍',
+        '代价转移到了"通信 + 负载均衡 + 调度"上，这就是并行专家这一整套工程存在的原因'
+      ],
+      viz: 'ex-why'
+    }
+  ]
+}
+};
+
+var PLAIN_QKV = [
+  {
+    t: '先看黑箱签名：注意力这个"函数"到底收什么、给什么',
+    p: '别急着问"它怎么预测下一个词" —— <b>它根本不预测</b>。它的签名是"同样多的向量进，同样多的向量出"，只是每个向量都被改写过。',
+    pts: [
+      '输入：一句话里每个词各一个向量（n 个进）',
+      '输出：还是 n 个向量，<b>一个位置对应一个</b>，形状完全没变',
+      '作用：把"词典里的词"改写成"这句话里的词"（把上下文混进去）',
+      '它不产出任何词、不给任何概率 —— 它只负责"改写表示"'
+    ],
+    viz: 'plain-signature'
+  },
+  {
+    t: '那"猜下一个字"是谁干的？——是最后另一段代码',
+    p: '整个模型才是一个"预测函数"。注意力只是它内部反复调用的一个子函数，和"预测"隔了好几层。',
+    pts: [
+      '<b>embed</b>：token → 向量（查表）',
+      '<b>block × N</b>：注意力和前馈网络交替，<b>形状始终不变</b>，只是向量越来越"懂上下文"',
+      '<b>head</b>：只拿<b>最后一个位置</b>的向量 → 变成"词表上每个词的概率" ← <b>只有这一步在改变形状，也就是"预测"</b>',
+      '所以顺序是：先读懂整句（QKV 在里面干活）→ 再用最后那个位置去猜下一个词'
+    ],
+    viz: 'plain-who-predicts'
+  },
+  {
+    t: '一个词进模型时，只有一份"身份证"',
+    p: '词表里每个词都有一条固定的词向量。"苹果"的向量永远长这样 —— 不管这句话是在说水果，还是在说手机。',
+    pts: [
+      '这份向量只说明"苹果大概是个什么东西"',
+      '它不说明"这一句里指的是哪个苹果"',
+      '所以光有词向量，模型是理解不了句子的'
+    ],
+    viz: 'plain-one'
+  },
+  {
+    t: '但在句子里，意思由邻居决定',
+    p: '"我爱吃苹果" 和 "苹果发布了新手机" —— 同一个词、同一份词向量，意思却不同。要分清，它必须看一眼身边的词。',
+    pts: [
+      '这就是<b>自注意力（self-attention）</b>：不是去查外部资料，而是<b>同一句话里的词互相看</b>',
+      '"自"字就是这个意思 —— 关注的对象是句子自己'
+    ],
+    viz: 'plain-two'
+  },
+  {
+    t: '看的时候，它要问三件不同的事 —— 这就是 Q / K / V',
+    p: 'Q、K、V 不是三种数据，而是<b>同一个词向量被问了三个不同问题之后的三个答案</b>。',
+    pts: [
+      '<b>Q（Query，查询）</b>：我在找什么？—— 我这个位置的"需求"',
+      '<b>K（Key，键）</b>：你是谁？—— 每个词挂在外面的"标签"',
+      '<b>V（Value，值）</b>：你能给我什么？—— 每个词真正交出来的"内容"',
+      '三个答案都从同一个 x 来，只是各自被问的问题不同'
+    ],
+    viz: 'plain-three'
+  },
+  {
+    t: '匹配 → 分配注意力 → 混合',
+    p: '用我的 Q 和每个词的 K 比一比（点积：越同向，分越高），把分数变成加起来等于 1 的百分比；再按这些百分比，把所有词的 V 混成一份材料。',
+    pts: [
+      '这份材料 = "苹果在这句话里的新含义"',
+      '不是平均：越投缘的词，它的 V 占比越大',
+      '每个位置都会做一次，所以一句话里每个词都拿到自己的新含义'
+    ],
+    viz: 'plain-four'
+  },
+  {
+    t: '为什么必须三套，一套不行',
+    p: '如果"标签"和"内容"是同一个向量，那"匹配得上"就等于"内容长得像我的问题"。好比搜索引擎只能返回和你搜索词一模一样的文章 —— 有用，但没用。',
+    pts: [
+      '标签要<b>好比较</b>：所以 Q 和 K 被训练成同一套坐标系里的东西，点积才有意义',
+      '内容要<b>信息量大</b>：V 不必长得像标签，可以是另一套坐标系',
+      '三个矩阵 = 同一个词的三种"翻译"：需求 / 标签 / 内容。名字来自<b>职能</b>，不是结构'
+    ],
+    viz: 'plain-five'
+  },
+  {
+    t: '走完一层，苹果就变成"这句话里的苹果"',
+    p: '新向量混进了上下文；下一层再拿这个新向量去问、再混。几十层下来，它越来越懂这句话。',
+    pts: [
+      '词向量是<b>死的</b>（查表固定），上下文向量是<b>活的</b>（每句话都不一样）',
+      '这就是注意力存在的全部理由：让同一个词在不同句子里有不同的表示'
+    ],
+    viz: 'plain-six'
+  },
+  {
+    t: '为什么还有"多头"',
+    p: '一套 Q/K/V 只能学一种"投缘"。多套并行，就像戴上几副不同的眼镜：一副看语法搭配，一副看指代（"它"是谁），一副看邻近词。',
+    pts: [
+      '每副眼镜有自己的 Q/K/V，各看一遍',
+      '看完把结果拼起来 —— 所以能同时抓住多种关系',
+      '头的数量是设计选择，不是越多越好'
+    ],
+    viz: 'plain-seven'
+  },
+  {
+    t: '最后一条规则：只能往左看',
+    p: '生成的时候，每个词只能看到它前面的词（和自己）—— 因为右边的词还没写出来。',
+    pts: [
+      '算"吃"的时候，看不到后面的"苹果"',
+      '算"苹果"的时候，能看到前面全部三个词',
+      '这条规则叫因果掩码（causal mask），保证模型不会"偷看答案"'
+    ],
+    viz: 'plain-eight'
+  }
+];
+EX.qkv.modes = [
+  { label: '通俗版', steps: PLAIN_QKV },
+  { label: '工程版 · 带数字', steps: EX.qkv.steps }
+];
+
+var exState = { key: null, i: 0 };
+
+function exBar(label, pct, val, cls){
+  return '<div class="vz-bar"><span class="tk">' + label + '</span>'
+       + '<span class="tr"><i class="' + (cls || '') + '" data-w="' + pct + '"></i></span>'
+       + '<span class="vl">' + val + '</span></div>';
+}
+
+function exViz(name){
+  var h = '';
+  if (name === 'plain-signature'){
+    h += '<div class="vz-card" style="font-family:var(--mono);font-size:12px;line-height:2">'
+       + 'attention( <span class="teal">[v1, v2, v3, v4]</span> )'
+       + '<br>　　　　└─ n 个向量进（每个词一个）'
+       + '<br>　　　　→ 返回 <span class="amber">[v1\', v2\', v3\', v4\']</span>'
+       + '<br>　　　　└─ 还是 n 个向量出，一个位置对一个'
+       + '</div>'
+       + '<div class="vz-row2" style="margin-top:10px">'
+       + '<div class="vz-card"><b>形状不变</b>进几个出几个<div class="vz-note">所以它能被一层层串起来用</div></div>'
+       + '<div class="vz-card"><b>不做预测</b>不产出任何词<div class="vz-note">预测是后面 head 那一段的事</div></div>'
+       + '</div>'
+       + '<div class="vz-note">它做的事只有一件：<b>把每个词的向量，按"整句话"重写一遍</b>。</div>';
+    return h;
+  }
+  if (name === 'plain-who-predicts'){
+    h += '<div class="vz-flow" style="flex-direction:column;align-items:stretch;gap:6px">'
+       + '<span class="b" style="text-align:left"><b>embed</b>token → 向量</span>'
+       + '<span class="b" style="text-align:left"><b>block × N</b>注意力 + 前馈，形状不变（QKV 在这里）</span>'
+       + '<span class="b" style="text-align:left"><b>取最后一个位置</b>n 个向量 → 1 个</span>'
+       + '<span class="b" style="text-align:left;border-color:#ffb454"><b>head</b>1 个向量 → 词表上每个词的概率 ← 这才叫预测</span>'
+       + '</div>'
+       + '<div class="vz-note">注意力不产出词；它只是让"最后一个位置的向量"里，装进了整句话的信息。'
+       + '没有它，最后那个向量只知道自己那个词。</div>';
+    return h;
+  }
+  if (name === 'plain-one'){
+    h += '<div class="vz-row2">'
+       + '<div class="vz-card"><b>苹果（水果）</b>词向量：固定的一份<div class="vz-note">从词表里查出来就这一份</div></div>'
+       + '<div class="vz-card"><b>苹果（公司）</b>词向量：还是那一份<div class="vz-note">模型一开始分不出这两者</div></div>'
+       + '</div>'
+       + '<div class="vz-note">词向量只回答"它大概是什么"，不回答"这句里指什么"。</div>';
+    return h;
+  }
+  if (name === 'plain-two'){
+    h += '<div class="vz-card" style="margin-bottom:8px">我 爱 吃 <b class="amber">苹果</b>　→　水果<div class="vz-note">旁边的词是"吃"</div></div>'
+       + '<div class="vz-card"><b class="amber">苹果</b> 发布了新手机　→　公司<div class="vz-note">旁边的词是"发布""手机"</div></div>'
+       + '<div class="vz-note">同一个词、同一份词向量，意思却不同 —— 差别只能从邻居读出来。<br>'
+       + '自注意力 = 让句子里的词互相看，而不是去查外部资料。</div>';
+    return h;
+  }
+  if (name === 'plain-three'){
+    h += '<div class="vz-row">'
+       + '<div class="vz-card hi"><b>Q · Query（查询）</b>我在找什么？<div class="vz-note">我这个位置的需求</div></div>'
+       + '<div class="vz-card"><b>K · Key（键）</b>你是谁？<div class="vz-note">每个词挂出来的标签</div></div>'
+       + '<div class="vz-card"><b>V · Value（值）</b>你能给我什么？<div class="vz-note">每个词真正交出来的内容</div></div>'
+       + '</div>'
+       + '<div class="vz-card" style="margin-top:10px">同一个词向量 x　→　被问三个不同的问题　→　得到 q / k / v'
+       + '<div class="vz-note">不是三种数据，是同一个人在三件事里的三种身份。名字来自"职能"，不是结构。</div></div>';
+    return h;
+  }
+  if (name === 'plain-four'){
+    h += '<div class="vz-card" style="text-align:center;line-height:2.1">'
+       + '苹果环顾四周：<br><span class="mono teal">我 34%　爱 15%　吃 19%　苹果 32%</span>'
+       + '<div class="vz-note">百分比 = 注意力权重，加起来等于 1</div></div>'
+       + '<div class="vz-flow" style="margin-top:10px;justify-content:center">'
+       + '<span class="b"><b>Q</b>我的需求</span><span class="ar">比</span>'
+       + '<span class="b"><b>K</b>大家的标签</span><span class="ar">→</span>'
+       + '<span class="b"><b>百分比</b>谁更投缘</span><span class="ar">→</span>'
+       + '<span class="b"><b>按百分比混 V</b>新向量</span></div>'
+       + '<div class="vz-note">不是平均：越投缘的词，它的 V 占得越多。</div>';
+    return h;
+  }
+  if (name === 'plain-five'){
+    h += '<table class="vz-tbl"><tr><th></th><th>只用一套</th><th>三套分开</th></tr>'
+       + '<tr><td>匹配</td><td>只能比"原样像不像"</td><td class="hi">专门学一套"好比较"的特征</td></tr>'
+       + '<tr><td>内容</td><td>被迫和标签一个样</td><td class="hi">可以是另一套"信息量大"的特征</td></tr>'
+       + '<tr><td>结果</td><td>只能返回和你问题相同的文章</td><td class="hi">能找"相关但不同"的内容</td></tr></table>'
+       + '<div class="vz-note">所以三套不是浪费，是把"怎么找"和"拿什么"解耦。</div>';
+    return h;
+  }
+  if (name === 'plain-six'){
+    h += '<div class="vz-card">第 1 层：苹果 = 固定的词向量 <span class="amber">+</span> 邻居混进来的内容 → 新向量 ①</div>'
+       + '<div class="vz-card" style="margin-top:8px">第 2 层：拿新向量 ① 继续问、继续混 → 新向量 ②</div>'
+       + '<div class="vz-card" style="margin-top:8px">…… 几十层之后：这个向量已经"读完了整句话"</div>'
+       + '<div class="vz-note">词向量是死的，上下文向量是活的 —— 这是注意力存在的全部理由。</div>';
+    return h;
+  }
+  if (name === 'plain-seven'){
+    h += '<div class="vz-row">'
+       + '<div class="vz-card"><b>眼镜 1</b>语法搭配<div class="vz-note">"吃"后面常跟食物</div></div>'
+       + '<div class="vz-card"><b>眼镜 2</b>指代<div class="vz-note">"它"到底指谁</div></div>'
+       + '<div class="vz-card"><b>眼镜 3</b>邻近<div class="vz-note">上一个词、标点、段落</div></div>'
+       + '</div>'
+       + '<div class="vz-card" style="margin-top:10px">每副眼镜有自己的 Q/K/V → 各看一遍 → 结果拼起来'
+       + '<div class="vz-note">这就是"多头"（multi-head）：同时抓多种关系，而不是只抓一种。</div></div>';
+    return h;
+  }
+  if (name === 'plain-eight'){
+    h += '<div class="vz-card" style="text-align:center;line-height:2.2">'
+       + '<span class="mono">我 → 爱 → 吃 → 苹果</span>'
+       + '<div class="vz-note" style="margin-top:6px">每个词只能往左看（加自己）</div></div>'
+       + '<div class="vz-row2" style="margin-top:10px">'
+       + '<div class="vz-card">算"吃"时能看：<b>我 · 爱 · 吃</b><div class="vz-note">右边还没写出来</div></div>'
+       + '<div class="vz-card">算"苹果"时能看：<b>我 · 爱 · 吃 · 苹果</b><div class="vz-note">全部</div></div>'
+       + '</div>'
+       + '<div class="vz-note">这条规则叫因果掩码（causal mask）：保证模型不会偷看答案。</div>';
+    return h;
+  }
+  if (name === 'qkv-cards'){
+    h += '<div class="vz-row">'
+       + '<div class="vz-card hi"><b>Q · Query（查询）</b>我现在想找什么？<div class="vz-note">由当前 token 的 x 乘 W_q 得到</div></div>'
+       + '<div class="vz-card"><b>K · Key（键）</b>我这里大概讲什么？<div class="vz-note">每个历史 token 各有一个</div></div>'
+       + '<div class="vz-card"><b>V · Value（值）</b>我这里有什么货？<div class="vz-note">被匹配上就按权重贡献</div></div>'
+       + '</div>'
+       + '<div class="vz-card" style="margin-top:10px">输出 = softmax(q · k) 加权求和 v'
+       + '<div class="vz-note">Q 和 K 决定"看谁"，V 决定"看到什么"</div></div>';
+    return h;
+  }
+  if (name === 'qkv-embed'){
+    h += '<div class="vz-card"><b>ID = 5 是行号，不是数字</b>'
+       + '<div class="vz-flow" style="margin-top:8px"><span class="b"><b>token</b>苹果</span><span class="ar">→</span>'
+       + '<span class="b"><b>ID</b>5</span><span class="ar">→</span>'
+       + '<span class="b"><b>embedding 表</b>取第 5 行</span><span class="ar">→</span>'
+       + '<span class="b"><b>x</b>7168 维向量</span></div>'
+       + '<div class="vz-note">查表（E[5]），不是乘法。表本身是训练出来的参数。</div></div>'
+       + '<div class="vz-card" style="margin-top:8px"><b>玩具版：4 个 token 查出来是 4×6 的矩阵 X</b>'
+       + '<div class="mono" style="font-size:11.5px;line-height:1.9;margin-top:6px">'
+       + '我  [ 0.206  0.521 -0.064  0.683 -0.333  0.176]<br>'
+       + '爱  [ 0.673  0.391  0.132 -0.157  0.729  0.980]<br>'
+       + '吃  [ 0.652  0.474 -0.352 -0.633 -0.312  0.021]<br>'
+       + '苹果 [-0.505 -0.105 -0.080  0.270  0.107  0.178]'
+       + '</div></div>';
+    return h;
+  }
+  if (name === 'qkv-numbers'){
+    var rows = [['我', '+0.675', '0.343', 34], ['爱', '-0.761', '0.150', 15], ['吃', '-0.380', '0.187', 19], ['苹果', '+0.559', '0.321', 32]];
+    h += '<div class="vz-note" style="margin:0 0 6px">q(苹果) = [-0.376, -0.649, -0.193]　·　d_head = 3 → 除以 √3　·　<b>柱长 = softmax 之后的权重</b></div>';
+    for (var i = 0; i < rows.length; i++){
+      h += '<div class="vz-bar"><span class="tk">' + rows[i][0] + '</span>'
+         + '<span class="tr"><i class="good" data-w="' + (rows[i][3] * 2.6) + '"></i></span>'
+         + '<span class="vl">' + rows[i][2] + '</span></div>';
+    }
+    h += '<div class="vz-card" style="margin-top:10px"><b>输出 = 0.343·v(我) + 0.150·v(爱) + 0.187·v(吃) + 0.321·v(苹果)</b>'
+       + '<div class="mono" style="margin-top:4px">= [-0.165, -0.053, 0.659]</div>'
+       + '<div class="vz-note">手算第一项：0.343×-0.223 + 0.150×-0.920 + 0.187×0.160 + 0.321×0.061 = -0.1647 ✓</div></div>';
+    return h;
+  }
+  if (name === 'qkv-proj'){
+    h += '<div class="vz-card"><b>输入 x</b><span class="mono">7168 维</span> —— 这个 token 在这一层的隐向量</div>'
+       + '<div style="height:8px"></div>'
+       + '<div class="vz-row">'
+       + '<div class="vz-card"><b>q = W_q · x</b><span class="mono">7168 → 128×192</span><div class="vz-note">每头 192 = 128 内容 + 64 位置</div></div>'
+       + '<div class="vz-card"><b>k = W_k · x</b><span class="mono">7168 → 128×192</span><div class="vz-note">被匹配的"标签"</div></div>'
+       + '<div class="vz-card"><b>v = W_v · x</b><span class="mono">7168 → 128×128</span><div class="vz-note">被取走的"内容"</div></div>'
+       + '</div>'
+       + '<div class="vz-note">三套矩阵都是训练出来的。多头 = 每头各自一套，互不共享。</div>';
+    return h;
+  }
+  if (name === 'qkv-scores'){
+    h += '<div class="vz-note" style="margin:0 0 8px">Query = “苹果” 的 q，去和 4 个位置的 k 各做一次点积</div>';
+    h += exBar('我', 40, '0.8', '');
+    h += exBar('爱', 15, '0.3', '');
+    h += exBar('吃', 45, '0.9', '');
+    h += exBar('苹果', 70, '1.4', 'warm');
+    h += '<div class="vz-note">这些是<b>原始分数</b>（点积），还不是权重：可正可负，也不加起来等于任何值。</div>';
+    return h;
+  }
+  if (name === 'qkv-softmax'){
+    h += '<div class="vz-note" style="margin:0 0 8px">Softmax 之后（和为 1，负数变很小的正数）</div>';
+    h += exBar('我', 19, '0.19', 'good');
+    h += exBar('爱', 13, '0.13', 'good');
+    h += exBar('吃', 24, '0.24', 'good');
+    h += exBar('苹果', 44, '0.44', 'good');
+    h += '<div class="vz-card" style="margin-top:10px">输出 = 0.19·v<sub>我</sub> + 0.13·v<sub>爱</sub> + 0.24·v<sub>吃</sub> + 0.44·v<sub>苹果</sub>'
+       + '<div class="vz-note">四个 Value 按权重混合成一个新向量 —— 这就是这个位置的注意力输出</div></div>';
+    return h;
+  }
+  if (name === 'qkv-matrix'){
+    var mat = [[1,0,0,0],[0.524,0.476,0,0],[0.135,0.514,0.351,0],[0.343,0.150,0.187,0.321]];
+    var labs = ['我','爱','吃','苹果'];
+    h += '<div class="vz-note" style="margin:0 0 6px">注意力权重（行 = 谁在看，列 = 看谁；上三角被因果掩码置 0）</div>';
+    h += '<table class="vz-tbl"><tr><th>看↓ / 被看→</th>';
+    for (var a = 0; a < 4; a++){ h += '<th>' + labs[a] + '</th>'; }
+    h += '</tr>';
+    for (var b = 0; b < 4; b++){
+      h += '<tr><th>' + labs[b] + '</th>';
+      for (var c = 0; c < 4; c++){
+        var v = mat[b][c];
+        var cls = v === 0 ? 'zero' : (b === 3 ? 'hi' : '');
+        h += '<td class="' + cls + '">' + (v === 0 ? '0' : v.toFixed(3)) + '</td>';
+      }
+      h += '</tr>';
+    }
+    h += '</table>';
+    h += '<div class="vz-card" style="margin-top:10px"><b>输出也是 4 行（每行 3 维）</b>'
+       + '<div class="mono" style="margin-top:4px">'
+       + '我   [-0.223  0.053  1.412]<br>爱   [-0.555  0.132  0.975]<br>吃   [-0.446  0.021  0.680]<br>苹果 [-0.165 -0.053  0.659]'
+       + '</div><div class="vz-note">每一行都是"按自己的权重，把 ≤i 的所有 V 混合出来"的结果。</div></div>';
+    return h;
+  }
+  if (name === 'qkv-logits'){
+    h += '<div class="vz-flow" style="margin-bottom:8px">'
+       + '<span class="b"><b>attn out</b>4×3</span><span class="ar">→×W_O→</span>'
+       + '<span class="b"><b>+ 残差 x</b>4×6</span><span class="ar">→</span>'
+       + '<span class="b"><b>RMSNorm</b></span><span class="ar">→</span>'
+       + '<span class="b"><b>lm_head</b>6×8<br><span class="dim">真: 7168×129280</span></span>'
+       + '<span class="ar">→</span><span class="b"><b>logits</b>8</span></div>';
+    h += '<div class="vz-card"><b>只取最后一个位置（苹果）</b>'
+       + '<div class="mono" style="font-size:11px;margin-top:4px">h    = [-0.142 -0.311  0.415  0.681  0.514  0.571]<br>'
+       + 'norm = [-0.187 -0.408  0.544  0.893  0.674  0.749]</div>'
+       + '<div class="vz-note">h 是"看完上下文之后的苹果"；它不再进任何注意力，只用来出词。</div></div>';
+    h += '<div style="margin-top:10px">';
+    h += exBar('我', 63, '0.251', 'good');
+    h += exBar('。', 61, '0.244', 'good');
+    h += exBar('？', 51, '0.205', 'good');
+    h += '</div>';
+    h += '<div class="vz-note">玩具权重是随机的，所以"下一个词是我"没有语义；真实的 671B 模型这里会给出真正合理的续写。'
+       + '<br>但机制就是这三步：logits → softmax → 采样。</div>';
+    return h;
+  }
+  if (name === 'qkv-scale'){
+    h += '<div class="vz-row2">'
+       + '<div class="vz-card"><b>不除以 √d</b><span class="mono">分数 ≈ [8.5, 2.1, -3.4, 11.2]</span>'
+       + '<div style="height:6px"></div>'
+       + exBar('我', 0, '0.000', '') + exBar('爱', 0, '0.000', '') + exBar('吃', 0, '0.000', '') + exBar('苹果', 100, '1.000', 'warm')
+       + '<div class="vz-note">Softmax 饱和成 one-hot，梯度消失</div></div>'
+       + '<div class="vz-card"><b>除以 √d（≈11.3）</b><span class="mono">分数 ≈ [0.75, 0.19, -0.30, 0.99]</span>'
+       + '<div style="height:6px"></div>'
+       + exBar('我', 40, '0.40', 'good') + exBar('爱', 30, '0.30', 'good') + exBar('吃', 20, '0.20', 'good') + exBar('苹果', 10, '0.10', 'good')
+       + '<div class="vz-note">分布柔和，可训练</div></div>'
+       + '</div>'
+       + '<div class="vz-note">结论：除以 √d 是为了<b>让 Softmax 不进饱和区</b>，不是为了让结果更准。</div>';
+    return h;
+  }
+  if (name === 'qkv-heads'){
+    var cells = '';
+    var hot = { 7: 1, 23: 1, 88: 1 };
+    for (var i = 0; i < 128; i++){ cells += '<i class="' + (hot[i] ? 'hot' : '') + '"></i>'; }
+    h += '<div class="vz-note" style="margin:0 0 6px">128 个头（每格一个头，各自一套 W_q / W_k / W_v）</div>'
+       + '<div class="vz-grid">' + cells + '</div>'
+       + '<div class="vz-card" style="margin-top:10px">'
+       + '头 7 → 盯前一个词（局部搭配）<br>'
+       + '头 23 → 盯主语（指代消解）<br>'
+       + '头 88 → 盯标点与分段'
+       + '<div class="vz-note">示意：真实分工是训练涌现的，不可读。多头让模型能并行学多种相关性。</div></div>';
+    return h;
+  }
+  if (name === 'qkv-summary'){
+    h += '<div class="vz-flow" style="margin-bottom:10px">'
+       + '<span class="b"><b>4 个 token</b>查表</span><span class="ar">→</span>'
+       + '<span class="b"><b>×W_Q/W_K/W_V</b>一次矩阵乘</span><span class="ar">→</span>'
+       + '<span class="b"><b>每位置混合 V</b>4 行输出</span><span class="ar">→</span>'
+       + '<span class="b"><b>×W_O + 残差</b>61 层</span><span class="ar">→</span>'
+       + '<span class="b"><b>取最后一行</b>h_last</span><span class="ar">→</span>'
+       + '<span class="b"><b>lm_head + softmax</b>概率</span><span class="ar">→</span>'
+       + '<span class="b"><b>采样</b>下一个词</span></div>';
+    h += '<table class="vz-tbl"><tr><th>算出来的东西</th><th>之后还有用吗</th></tr>'
+       + '<tr><td>4 个位置的 Q</td><td>用完丢弃（不缓存）</td></tr>'
+       + '<tr><td>4 个位置的 K / V</td><td class="hi">缓存，供之后每一步 decode</td></tr>'
+       + '<tr><td>前 3 个位置的输出行</td><td>丢弃（只服务当层残差流）</td></tr>'
+       + '<tr><td>最后位置的 h</td><td class="hi">喂给 lm_head 出词，然后丢弃</td></tr></table>';
+    h += '<div class="vz-note">所以"综合四个 token"发生在<b>最后一个位置的注意力里</b>；'
+       + '而缓存只留 K/V —— 这就是 prefill 与 decode 分工的全部秘密。</div>';
+    return h;
+  }
+  if (name === 'qkv-mla'){
+    h += exBar('标准 MHA 缓存（每 token 每层）', 100, '32768 个数', 'warm');
+    h += exBar('MLA 缓存（每 token 每层）', 2, '576 个数', 'good');
+    h += '<div class="vz-card" style="margin-top:10px">'
+       + 'MHA：每头存 k(192) + v(128) → 128 × 320 = 32768<br>'
+       + 'MLA：只存 c<sub>KV</sub>(512) + k<sub>pe</sub>(64) = 576，再做"吸收"还原'
+       + '<div class="vz-note">第 6 站有数值验证：两种算法输出差 1e-9 量级，是恒等变换。</div></div>';
+    return h;
+  }
+  if (name === 'ex-mlp'){
+    h += '<div class="vz-flow">'
+       + '<span class="b"><b>x</b>7168</span><span class="ar">→</span>'
+       + '<span class="b"><b>W1</b>2048×7168</span><span class="ar">+</span>'
+       + '<span class="b"><b>W3</b>2048×7168</span>'
+       + '<span class="ar">→</span><span class="b"><b>SiLU 门控</b>逐元素相乘</span>'
+       + '<span class="ar">→</span><span class="b"><b>W2</b>7168×2048</span>'
+       + '<span class="ar">→</span><span class="b"><b>y</b>7168</span></div>'
+       + '<div class="vz-card" style="margin-top:10px">一个专家 = 上面这三个矩阵'
+       + '<div class="vz-note">中间维度 2048（稠密层是 18432）。V3 每层 256 个这样的专家 + 1 个共享专家。</div></div>';
+    return h;
+  }
+  if (name === 'ex-size'){
+    h += '<div class="vz-row2">'
+       + '<div class="vz-card"><b>单个专家</b><span class="mono teal">44,040,192</span> 参数<div class="vz-note">3 × 7168 × 2048；FP8 约 44 MB</div></div>'
+       + '<div class="vz-card"><b>一层（256 个）</b><span class="mono teal">11.27 B</span> 参数<div class="vz-note">+ 共享专家 44 M + 路由 1.83 M</div></div>'
+       + '<div class="vz-card"><b>58 个 MoE 层</b><span class="mono teal">653.7 B</span><div class="vz-note">占 671 B 总参数的 97.4%</div></div>'
+       + '<div class="vz-card"><b>注意力（每层）</b><span class="mono">0.187 B</span><div class="vz-note">只占 1.7%：钱几乎全在专家上</div></div>'
+       + '</div>'
+       + '<div class="vz-note">专家不是不同算法：结构完全一样，只是<b>权重不同</b>。所谓"切专家"就是切这些矩阵。</div>';
+    return h;
+  }
+  if (name === 'ex-route'){
+    var g = '';
+    var sel = { 12: 1, 31: 1, 47: 1, 66: 1, 101: 1, 149: 1, 188: 1, 233: 1 };
+    for (var j = 0; j < 256; j++){ g += '<i class="' + (sel[j] ? 'hot' : '') + '"></i>'; }
+    h += '<div class="vz-note" style="margin:0 0 6px">256 个专家打分（亮起 = 被这个 token 选中；一格一个专家）</div>'
+       + '<div class="vz-grid tight">' + g + '</div>'
+       + '<div class="vz-card" style="margin-top:10px">'
+       + 'score = sigmoid(w<sub>g</sub> · x)　→　加偏置 b（只影响选择）→　分组选 4 组 →　组内取 top-8'
+       + '<div class="vz-note">权重 = 原始分数归一化 × route_scale(2.5)。偏置靠负载统计调整，不走梯度 —— 这就是"无辅助损失"。</div></div>';
+    return h;
+  }
+  if (name === 'ex-compute'){
+    var ws = [0.31, 0.24, 0.16, 0.12, 0.08, 0.05, 0.03, 0.01];
+    h += '<div class="vz-note" style="margin:0 0 6px">8 个被选中专家的 gate 权重（归一化后）</div>';
+    for (var k = 0; k < 8; k++){
+      h += exBar('专家 ' + [12,31,47,66,101,149,188,233][k], Math.round(ws[k] * 300), ws[k].toFixed(2), 'good');
+    }
+    h += '<div class="vz-card" style="margin-top:10px">'
+       + '输出 = Σ(权重 × 专家输出) <span class="amber">+</span> 共享专家输出（每个 token 必走）'
+       + '<div class="vz-note">实际计算量：8 个路由专家 + 1 个共享专家 ≈ 396 M 参数 / 层。</div></div>';
+    return h;
+  }
+  if (name === 'ex-specialize'){
+    h += '<div class="vz-card"><b>示意：不同 token 被路由到不同专家组合</b>'
+       + '<div style="height:6px"></div>'
+       + '<div class="mono" style="font-size:11.5px;line-height:2">'
+       + '"def " → 专家 12, 47, 66 &nbsp;<span class="dim">（偏代码缩进/语法）</span><br>'
+       + '"因此" → 专家 31, 149 &nbsp;<span class="dim">（偏中文连接词）</span><br>'
+       + '"∑" → 专家 101, 233 &nbsp;<span class="dim">（偏数学符号）</span><br>'
+       + '"the" → 专家 12, 188 &nbsp;<span class="dim">（高频虚词，几乎人人都用）</span>'
+       + '</div></div>'
+       + '<div class="vz-note">这张表是<b>示意</b>：真实路由由训练决定，需要离线统计才知道。'
+       + '能确定的只有：专家同构、按分数选、每次只激活少数几个。</div>';
+    return h;
+  }
+  if (name === 'ex-ep'){
+    h += '<div class="vz-row4">'
+       + '<div class="vz-gpu"><b>GPU 0</b><span class="vz-chip on">E0-3</span><span class="vz-chip on">E4-7</span><span class="vz-chip">共享</span></div>'
+       + '<div class="vz-gpu"><b>GPU 1</b><span class="vz-chip on">E64-67</span><span class="vz-chip">…</span></div>'
+       + '<div class="vz-gpu"><b>GPU 2</b><span class="vz-chip on">E128-131</span><span class="vz-chip">…</span></div>'
+       + '<div class="vz-gpu"><b>GPU 63</b><span class="vz-chip on">E252-255</span><span class="vz-chip">…</span></div>'
+       + '</div>'
+       + '<div class="vz-card" style="margin-top:10px;text-align:center">'
+       + 'token ──<span class="amber">all-to-all 发出去</span>──▶ 各卡只算自己那 4 个专家 ──<span class="amber">all-to-all 收回来</span>──▶ 合并'
+       + '<div class="vz-note" style="text-align:left">EP64 = 256 / 64 = 每卡 4 个专家。通信量随 EP 增大；'
+       + '所以 decode 用 64–128 卡一个超级节点，就是为了让 all-to-all 走 NVLink 而不是网线。</div></div>';
+    return h;
+  }
+  if (name === 'ex-why'){
+    h += exBar('稠密模型：每 token 都要算全部参数', 100, '671 B', 'warm');
+    h += exBar('MoE：每 token 只算 8 + 1 个专家', 5.5, '37 B', 'good');
+    h += '<div class="vz-card" style="margin-top:10px">'
+       + '同样的"知识容量"，计算量只有 1/18'
+       + '<div class="vz-note">代价：路由 + 通信 + 负载均衡 + 显存（671 B 权重要全放得下）。'
+       + '省下来的钱，一部分又花在了 EP 的通信上 —— 这就是为什么"大 EP + EPLB"是标配。</div></div>';
+    return h;
+  }
+  return h;
+}
+
+function exSteps(){
+  var e = EX[exState.key];
+  return e.modes ? e.modes[exState.mode || 0].steps : e.steps;
+}
+function renderEx(){
+  var e = EX[exState.key];
+  var steps = exSteps();
+  var i = Math.min(exState.i, steps.length - 1);
+  exState.i = i;
+  var st = steps[i];
+  document.getElementById('exTitle').textContent = e.title;
+  document.getElementById('exSub').textContent = e.sub;
+  var tabs = document.getElementById('exTabs');
+  if (e.modes){
+    var th = '';
+    e.modes.forEach(function(m, mi){
+      th += '<button class="' + (mi === (exState.mode || 0) ? 'on' : '') + '" data-m="' + mi + '">' + m.label + '</button>';
+    });
+    tabs.innerHTML = th;
+    Array.prototype.forEach.call(tabs.querySelectorAll('button'), function(b){
+      b.onclick = function(){ exState.mode = parseInt(b.dataset.m, 10); exState.i = 0; renderEx(); };
+    });
+  } else { tabs.innerHTML = ''; }
+  var h = '<h2 class="ex-t">' + st.t + '</h2>';
+  if (st.p) h += '<p>' + st.p + '</p>';
+  if (st.pts){ h += '<ul>'; st.pts.forEach(function(x){ h += '<li>' + x + '</li>'; }); h += '</ul>'; }
+  h += '<div class="ex-kv"><span>步骤 ' + (i + 1) + ' / ' + steps.length + '</span></div>';
+  var tx = document.getElementById('exText');
+  tx.innerHTML = h;
+  tx.scrollTop = 0;
+  document.getElementById('exViz').innerHTML = exViz(st.viz);
+  var d = document.getElementById('exDots'), dh = '';
+  for (var j = 0; j < steps.length; j++){ dh += '<i class="' + (j === i ? 'on' : (j < i ? 'over' : '')) + '" data-j="' + j + '"></i>'; }
+  d.innerHTML = dh;
+  Array.prototype.forEach.call(d.querySelectorAll('i'), function(el){
+    el.onclick = function(){ exState.i = parseInt(el.dataset.j, 10); renderEx(); };
+  });
+  requestAnimationFrame(function(){
+    Array.prototype.forEach.call(document.querySelectorAll('#exViz [data-w]'), function(el){
+      el.style.width = '0%';
+      setTimeout(function(){ el.style.width = el.dataset.w + '%'; }, 40);
+    });
+  });
+}
+
+function openExplainer(k){
+  exState.key = k; exState.i = 0; exState.mode = 0;
+  document.getElementById('ex').classList.add('open');
+  renderEx();
+}
+function closeExplainer(){ document.getElementById('ex').classList.remove('open'); }
+
+document.getElementById('exClose').onclick = closeExplainer;
+document.getElementById('exPrev').onclick = function(){ if (exState.i > 0){ exState.i--; renderEx(); } };
+document.getElementById('exNext').onclick = function(){
+  var n = exSteps().length;
+  if (exState.i < n - 1){ exState.i++; renderEx(); } else { closeExplainer(); }
+};
+document.getElementById('ex').onclick = function(e){ if (e.target.id === 'ex') closeExplainer(); };
+
+document.addEventListener('keydown', function(e){
+  if (!document.getElementById('ex').classList.contains('open')) return;
+  if (e.key === 'Escape'){ closeExplainer(); e.stopImmediatePropagation(); }
+  if (e.key === 'ArrowRight'){ document.getElementById('exNext').click(); e.stopImmediatePropagation(); }
+  if (e.key === 'ArrowLeft'){ document.getElementById('exPrev').click(); e.stopImmediatePropagation(); }
+}, true);
+</script>
+</body>
+</html>
