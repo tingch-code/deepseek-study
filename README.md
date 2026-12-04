@@ -44,8 +44,10 @@ DeepSeek 开源全栈学习工程（独立于其他项目）。
 
 ## 可交互图解（网页）
 
+**在线版：https://tingch-code.github.io/deepseek-study/**（GitHub Pages，手机也能开）
+
 ```bash
-open web/index.html      # 直接双击也行，纯静态单文件，不需要装任何东西
+open web/index.html      # 本地离线版：纯静态单文件，不需要装任何东西
 ```
 
 **web/index.html** —— 「一次 DeepSeek 请求的全链路」11 站可交互图解：
